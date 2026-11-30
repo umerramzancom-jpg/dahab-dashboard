@@ -1,0 +1,6 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+:root { --c-ivory: 250 246 238; --c-cream: 255 253 248; --c-champagne: 232 220 196; --c-dusty: 217 165 160; --c-brown: 107 74 58; --c-charcoal: 43 43 43; color-scheme: light; }
+.dark { --c-ivory: 30 27 25; --c-cream: 40 36 33; --c-champagne: 66 58 51; --c-dusty: 217 165 160; --c-brown: 214 178 150; --c-charcoal: 240 234 224; color-scheme: dark; }
+body { @apply bg-ivory text-charcoal antialiased; }
