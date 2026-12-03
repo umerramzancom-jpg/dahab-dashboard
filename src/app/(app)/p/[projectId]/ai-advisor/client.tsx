@@ -40,7 +40,7 @@ export function AdvisorClient({ configured }: { configured: boolean }) {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <div>
-        <h1 className="flex items-center gap-2 font-display text-2xl text-charcoal"><Sparkles className="h-5 w-5 text-bronze" /> AI Advisor</h1>
+        <h1 className="flex items-center gap-2 font-serif text-3xl text-brown"><Sparkles className="h-5 w-5 text-brown" /> AI Advisor</h1>
         <p className="mt-1 text-sm text-charcoal/70">Plain-language advice on {project.name}, based only on the numbers Andaza has calculated. It explains and prioritises; it does not change any data.</p>
       </div>
       {!configured && <Notice kind="error">The AI Advisor is not switched on yet. The site owner needs to add the Replicate API key to the server settings (see the deployment guide).</Notice>}
@@ -48,7 +48,7 @@ export function AdvisorClient({ configured }: { configured: boolean }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-medium text-charcoal">Quick reviews</p>
           <div className="flex gap-1" role="group" aria-label="Period">
-            {PERIODS.map((p) => <button key={p.v} type="button" onClick={() => setDays(p.v)} aria-pressed={days === p.v} className={`rounded-full border px-3 py-1 text-xs ${days === p.v ? 'border-bronze bg-bronze/10 text-charcoal' : 'border-champagne text-charcoal/70 hover:bg-champagne/30'}`}>{p.l}</button>)}
+            {PERIODS.map((p) => <button key={p.v} type="button" onClick={() => setDays(p.v)} aria-pressed={days === p.v} className={`rounded-full border px-3 py-1 text-xs ${days === p.v ? 'border-brown bg-brown/10 text-charcoal' : 'border-champagne text-charcoal/70 hover:bg-champagne/30'}`}>{p.l}</button>)}
           </div>
         </div>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -77,7 +77,7 @@ export function AdvisorClient({ configured }: { configured: boolean }) {
         <div className="mt-2 flex gap-2">
           <textarea id="ai-q" value={q} onChange={(e) => setQ(e.target.value)} maxLength={1000} rows={2} placeholder="e.g. Which campaign should I stop?" disabled={!configured}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } }}
-            className="min-h-[44px] flex-1 resize-none rounded-lg border border-champagne bg-cream px-3 py-2 text-sm text-charcoal outline-none focus:border-bronze" />
+            className="min-h-[44px] flex-1 resize-none rounded-lg border border-champagne bg-cream px-3 py-2 text-sm text-charcoal outline-none focus:border-brown" />
           <Button type="button" onClick={ask} disabled={busy || !q.trim() || !configured} aria-label="Send"><Send className="h-4 w-4" /></Button>
         </div>
         {msgs.length === 0 && <div className="mt-3 flex flex-wrap gap-2">{EXAMPLES.map((x) => <button key={x} type="button" disabled={!configured} onClick={() => setQ(x)} className="rounded-full border border-champagne px-3 py-1 text-xs text-charcoal/70 hover:bg-champagne/30 disabled:opacity-50">{x}</button>)}</div>}

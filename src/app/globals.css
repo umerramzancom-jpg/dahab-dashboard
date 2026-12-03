@@ -4,3 +4,16 @@
 :root { --c-ivory: 250 246 238; --c-cream: 255 253 248; --c-champagne: 232 220 196; --c-dusty: 217 165 160; --c-brown: 107 74 58; --c-charcoal: 43 43 43; color-scheme: light; }
 .dark { --c-ivory: 30 27 25; --c-cream: 40 36 33; --c-champagne: 66 58 51; --c-dusty: 217 165 160; --c-brown: 214 178 150; --c-charcoal: 240 234 224; color-scheme: dark; }
 body { @apply bg-ivory text-charcoal antialiased; }
+
+html { scroll-behavior: smooth; }
+::selection { background: rgb(var(--c-dusty) / 0.45); }
+:focus-visible { outline: 2px solid rgb(var(--c-brown)); outline-offset: 2px; border-radius: 4px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
+button, a, select { -webkit-tap-highlight-color: transparent; }
+.skeleton { position: relative; overflow: hidden; }
+.skeleton::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgb(var(--c-cream) / 0.7), transparent); animation: shimmer 1.4s infinite; }
+@keyframes shimmer { to { transform: translateX(100%); } }
+@keyframes spin-slow { to { transform: rotate(360deg); } }
+.spinner { width: 14px; height: 14px; border-radius: 9999px; border: 2px solid currentColor; border-right-color: transparent; animation: spin-slow .7s linear infinite; }
+table { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .skeleton::after, .spinner { animation: none; } * { transition-duration: 0.01ms !important; } }

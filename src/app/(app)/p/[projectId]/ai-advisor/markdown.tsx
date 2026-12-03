@@ -14,7 +14,7 @@ export function Answer({ text }: { text: string }) {
     flush();
     if (!line) continue;
     const h = line.match(/^#{1,4}\s+(.*)$/);
-    if (h) blocks.push(<h3 key={blocks.length} className="mb-1 mt-4 font-display text-base text-charcoal">{inline(h[1])}</h3>);
+    if (h) blocks.push(<h3 key={blocks.length} className="mb-1 mt-4 font-serif text-lg text-brown">{inline(h[1])}</h3>);
     else blocks.push(<p key={blocks.length} className="my-2">{inline(line)}</p>);
   }
   flush();

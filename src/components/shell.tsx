@@ -2,35 +2,61 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { FolderKanban, LogOut, Menu, Moon, Sun, UserRound, X } from 'lucide-react';
+import { Calculator, FileBarChart, FlaskConical, FolderKanban, Gauge, LayoutDashboard, LogOut, Megaphone, Menu, Moon, Package, Plug, Receipt, Scale, Settings, Sparkles, Sun, Target, UserRound, X } from 'lucide-react';
 import { BRAND } from '@/lib/brand';
-import { PROJECT_NAV, initials } from '@/lib/project';
+import { initials } from '@/lib/project';
 import { cn } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
 
+type Icon = React.ComponentType<{ size?: number; className?: string }>;
+/** Menu groups: what the owner does, in the order they do it. Titles match PROJECT_NAV. */
+const GROUPS: { label: string; items: { slug: string; title: string; icon: Icon }[] }[] = [
+  { label: 'Overview', items: [{ slug: 'dashboard', title: 'Dashboard', icon: LayoutDashboard }, { slug: 'ai-advisor', title: 'AI Advisor', icon: Sparkles }] },
+  { label: 'Plan', items: [{ slug: 'products', title: 'Products', icon: Package }, { slug: 'unit-economics', title: 'Unit Economics', icon: Calculator }, { slug: 'breakeven-roas', title: 'Breakeven ROAS', icon: Scale }, { slug: 'budget-calculator', title: 'Budget Calculator', icon: Gauge }, { slug: 'ab-testing-planner', title: 'AB Testing Planner', icon: FlaskConical }] },
+  { label: 'Advertising', items: [{ slug: 'campaigns', title: 'Campaigns', icon: Megaphone }, { slug: 'ad-performance', title: 'Ad Performance', icon: Target }] },
+  { label: 'Sales & reports', items: [{ slug: 'orders-returns', title: 'Orders & Returns', icon: Receipt }, { slug: 'profitability-reports', title: 'Profitability Reports', icon: FileBarChart }] },
+  { label: 'Setup', items: [{ slug: 'integrations', title: 'Integrations', icon: Plug }, { slug: 'settings', title: 'Project Settings', icon: Settings }] },
+];
 export interface ShellProject { id: string; name: string; logoUrl: string | null; siteHost: string | null }
 interface Props { userName: string; project?: ShellProject; projects?: { id: string; name: string }[]; children: React.ReactNode }
 
 export function Shell({ userName, project, projects = [], children }: Props) {
   const [open, setOpen] = useState(false);
   const [dark, setDark] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
   const path = usePathname();
   const router = useRouter();
+  useEffect(() => { setPending(null); setOpen(false); }, [path]);   // the new page has arrived
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('keydown', onKey); document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = ''; };
+  }, [open]);
   useEffect(() => { setDark(document.documentElement.classList.contains('dark')); }, []);
   const toggleTheme = () => {
     const next = !dark; setDark(next);
     document.documentElement.classList.toggle('dark', next);
     try { localStorage.setItem('andaza-theme', next ? 'dark' : 'light'); } catch { /* storage unavailable: theme just won't persist */ }
   };
-  const logout = async () => { await createClient().auth.signOut(); router.replace('/login'); router.refresh(); };
-  const link = (href: string, label: string, icon?: React.ReactNode) => (
-    <Link key={href} href={href} onClick={() => setOpen(false)}
-      className={cn('flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-champagne/40', (path === href || path.startsWith(href + '/')) && 'bg-champagne/60 font-medium text-brown')}>{icon}{label}</Link>
-  );
+  const [leaving, setLeaving] = useState(false);
+  const logout = async () => { setLeaving(true); await createClient().auth.signOut(); router.replace('/login'); router.refresh(); };
+  const link = (href: string, label: string, icon?: React.ReactNode) => {
+    const active = path === href || path.startsWith(href + '/'), loading = pending === href && !active;
+    return (
+      <Link key={href} href={href} onClick={() => { if (!active) setPending(href); setOpen(false); }} aria-current={active ? 'page' : undefined}
+        className={cn('group relative flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors hover:bg-champagne/40', active && 'bg-champagne/60 font-medium text-brown', loading && 'bg-champagne/30 text-brown')}>
+        {active && <span aria-hidden className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-brown" />}
+        <span className={cn('flex h-4 w-4 shrink-0 items-center justify-center', !active && !loading && 'text-charcoal/50 group-hover:text-brown')}>{loading ? <span className="spinner" /> : icon}</span>
+        <span className="truncate">{label}</span>
+      </Link>
+    );
+  };
   return (
     <div className="min-h-screen md:flex">
-      <aside className={cn('fixed inset-y-0 left-0 z-30 flex w-64 flex-col overflow-y-auto border-r border-champagne bg-cream p-4 transition-transform md:static md:translate-x-0', open ? 'translate-x-0' : '-translate-x-full')}>
+      <a href="#content" className="sr-only z-50 rounded-md bg-brown px-3 py-2 text-cream focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
+      <aside className={cn('fixed inset-y-0 left-0 z-30 flex w-64 flex-col overflow-y-auto border-r border-champagne bg-cream p-4 shadow-xl transition-transform duration-200 md:sticky md:top-0 md:h-screen md:shrink-0 md:translate-x-0 md:shadow-none', open ? 'translate-x-0' : '-translate-x-full')}>
         <div className="mb-5 flex items-center justify-between">
           <Link href="/projects" className="font-serif text-xl tracking-wide text-brown">{BRAND.name}</Link>
           <button className="md:hidden" aria-label="Close menu" onClick={() => setOpen(false)}><X size={18} /></button>
@@ -48,25 +74,32 @@ export function Shell({ userName, project, projects = [], children }: Props) {
                   {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>)}
             </div>
-            <nav className="space-y-1" aria-label="Project navigation">{PROJECT_NAV.map((n) => link(`/p/${project.id}/${n.slug}`, n.title))}</nav>
+            <nav className="space-y-4" aria-label="Project navigation">
+              {GROUPS.map((g) => (
+                <div key={g.label}>
+                  <p className="mb-1 px-3 text-xs font-medium text-charcoal/50">{g.label}</p>
+                  <div className="space-y-0.5">{g.items.map((n) => link(`/p/${project.id}/${n.slug}`, n.title, <n.icon size={16} />))}</div>
+                </div>))}
+            </nav>
             <div className="mt-auto border-t border-champagne pt-3">{link('/projects', 'All projects', <FolderKanban size={15} />)}</div>
           </>
         ) : (
           <nav className="space-y-1" aria-label="Main navigation">{link('/projects', 'Projects', <FolderKanban size={15} />)}{link('/account', 'Account', <UserRound size={15} />)}</nav>
         )}
       </aside>
-      {open && <div className="fixed inset-0 z-20 bg-charcoal/30 md:hidden" onClick={() => setOpen(false)} />}
+      {open && <div aria-hidden className="fixed inset-0 z-20 bg-charcoal/40 backdrop-blur-[1px] md:hidden" onClick={() => setOpen(false)} />}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between border-b border-champagne bg-cream px-4">
-          <button className="md:hidden" aria-label="Open menu" onClick={() => setOpen(true)}><Menu size={20} /></button>
-          <span className="hidden text-sm text-brown md:block">{project ? <><Link href="/projects" className="hover:underline">Projects</Link> / {project.name}</> : 'Workspace'}</span>
+        <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-3 border-b border-champagne bg-cream/90 px-4 backdrop-blur">
+          <button className="-ml-1 flex h-10 w-10 items-center justify-center rounded-md hover:bg-champagne/40 md:hidden" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}><Menu size={20} /></button>
+          {project && <span className="min-w-0 flex-1 truncate font-medium text-brown md:hidden">{project.name}</span>}
+          <span className="hidden min-w-0 truncate text-sm text-brown md:block">{project ? <><Link href="/projects" className="hover:underline">Projects</Link> / {project.name}</> : 'Workspace'}</span>
           <div className="flex items-center gap-2 text-sm">
             <Button variant="ghost" onClick={toggleTheme} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>{dark ? <Sun size={16} /> : <Moon size={16} />}</Button>
             <Link href="/account" className="hidden hover:underline sm:inline">{userName}</Link>
-            <Button variant="outline" onClick={logout} aria-label="Log out"><LogOut size={16} />Log out</Button>
+            <Button variant="outline" onClick={logout} loading={leaving} aria-label="Log out">{!leaving && <LogOut size={16} />}<span className="hidden sm:inline">Log out</span></Button>
           </div>
         </header>
-        <main className="flex-1 p-4 md:p-8">{children}</main>
+        <main id="content" className="flex-1 p-4 md:p-8">{children}</main>
       </div>
     </div>
   );
