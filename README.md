@@ -16,7 +16,7 @@ Andaza grew out of the DAHAB Ads Profitability & Testing Dashboard. All DAHAB fu
 | 4 | Meta Ads: OAuth, ad-account selection (several per project), sync campaigns / ad sets / ads / insights | Not started |
 | 5 | Dashboard upgrades (product performance, monthly trends, cost per purchase), connection status on project cards, integration docs and security review | Not started |
 
-**Integrations are not available yet.** The Integrations page in each project says so. Until Stage 2-4 land, projects run on manual entry and CSV import (as in DAHAB).
+**WooCommerce integration is available** (Integrations page: connect stores, sync products and orders). Meta Ads is not built yet; until then ad results are entered manually or by CSV. See docs/DEPLOYMENT.md for setup.
 
 ## What has and has not been verified
 
@@ -89,7 +89,7 @@ Unchanged from DAHAB (see `docs/TESTING.md` for worked examples): contribution b
 
 ## Known limitations
 
-- Integrations are not built yet (Stages 2-4). Credentials and OAuth tokens will be stored encrypted and server-only when they are.
+- Meta Ads integration is not built yet (OAuth, ad-account selection, insights sync). WooCommerce credentials are stored encrypted and server-only.
 - Single owner per project; no teams, invitations or audit log yet. No billing; plans are a database foundation only.
 - Logo upload is implemented but untested against real Supabase Storage (PNG/JPEG/WebP, 1 MB, private, shown via short-lived signed URLs).
 - Tables show the first 200-300 rows; data is loaded in full per page (fine for thousands of rows).
