@@ -43,7 +43,7 @@ export function ResultsClient({ currency, campaign, product, adSets, ads, metric
     const { error } = await createClient().from('campaigns').update({ winning_multiplier: mult, min_purchases: minP, min_spend: minS, min_days: minD }).eq('id', campaign.id);
     setMsg(error ? { kind: 'error', text: error.message } : { kind: 'ok', text: 'Thresholds saved to this campaign.' }); router.refresh();
   };
-  const exportCsv = () => downloadCsv(`profitpilot-${campaign.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-results.csv`, REPORT_CSV_HEADERS, reportCsvRows(rep));
+  const exportCsv = () => downloadCsv(`andaza-${campaign.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-results.csv`, REPORT_CSV_HEADERS, reportCsvRows(rep));
   const exportPdf = async () => {
     setPdfBusy(true);
     try {

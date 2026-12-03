@@ -21,7 +21,7 @@ export function Shell({ userName, project, projects = [], children }: Props) {
   const toggleTheme = () => {
     const next = !dark; setDark(next);
     document.documentElement.classList.toggle('dark', next);
-    try { localStorage.setItem('profitpilot-theme', next ? 'dark' : 'light'); } catch { /* storage unavailable: theme just won't persist */ }
+    try { localStorage.setItem('andaza-theme', next ? 'dark' : 'light'); } catch { /* storage unavailable: theme just won't persist */ }
   };
   const logout = async () => { await createClient().auth.signOut(); router.replace('/login'); router.refresh(); };
   const link = (href: string, label: string, icon?: React.ReactNode) => (

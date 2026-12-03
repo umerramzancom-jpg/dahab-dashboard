@@ -1,4 +1,4 @@
--- Multi-project layer (schema 0001-0007). Run on a scratch database from the project root:  psql -f tests/projects.test.sql
+-- Multi-project layer (schema 0001-0008). Run on a scratch database from the project root:  psql -f tests/projects.test.sql
 \set ON_ERROR_STOP on
 \i tests/api/stub-auth.sql
 \i supabase/migrations/0001_schema.sql
@@ -8,6 +8,7 @@
 \i supabase/migrations/0005_orders_rpc.sql
 \i supabase/migrations/0006_sample_data.sql
 \i supabase/migrations/0007_projects.sql
+\i supabase/migrations/0008_integrations.sql
 \i tests/api/after-migrations.sql
 
 insert into auth.users (id, email, raw_user_meta_data) values

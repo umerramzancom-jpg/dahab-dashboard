@@ -10,7 +10,7 @@ const securityHeaders = [
 /** @type {import("next").NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
-  // Old single-project URLs (before ProfitPilot) now live under /p/<project>/... : send bookmarks to the project list.
+  // Old single-project URLs (before Andaza) now live under /p/<project>/... : send bookmarks to the project list.
   async redirects() {
     return ['dashboard', 'products', 'unit-economics', 'breakeven-roas', 'budget-calculator', 'ab-testing-planner', 'campaigns', 'ad-performance', 'orders-returns', 'profitability-reports', 'settings']
       .flatMap((p) => [{ source: `/${p}`, destination: p === 'settings' ? '/account' : '/projects', permanent: false }, { source: `/${p}/:path*`, destination: p === 'settings' ? '/account' : '/projects', permanent: false }]);

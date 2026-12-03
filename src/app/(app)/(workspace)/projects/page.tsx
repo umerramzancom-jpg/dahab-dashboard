@@ -6,6 +6,7 @@ import { PROJECT_COLS, siteName, type Project } from '@/lib/project';
 import { Avatar } from '@/components/shell';
 import { Card } from '@/components/ui/card';
 import { Notice } from '@/components/ui/input';
+import { friendlyDbError } from '@/lib/db-errors';
 
 export default async function ProjectsPage() {
   const { supabase, user } = await requireUser();
@@ -31,7 +32,7 @@ export default async function ProjectsPage() {
           ? <span className="rounded-md border border-champagne px-4 py-2 text-sm text-charcoal/70" role="status">Project limit reached</span>
           : <Link href="/projects/new" className="inline-flex h-10 items-center gap-2 rounded-md bg-brown px-4 text-sm font-medium text-cream hover:bg-brown/90"><Plus size={16} />Add new project</Link>}
       </div>
-      {error && <Notice kind="error">{error.message}</Notice>}
+      {error && <Notice kind="error">{friendlyDbError(error)}</Notice>}
 
       {projects.length === 0 && !error ? (
         <Card className="mx-auto max-w-xl space-y-3 p-8 text-center">

@@ -32,7 +32,7 @@ export async function buildCampaignPdf(i: PdfInput): Promise<jsPDF> {
     y = lastY() + 6;
   };
 
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.setTextColor(107, 74, 58); doc.text('ProfitPilot  |  Campaign report', M, y); y += 7;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.setTextColor(107, 74, 58); doc.text('Andaza  |  Campaign report', M, y); y += 7;
   doc.setTextColor(43, 43, 43); doc.setFontSize(13); doc.text(ascii(i.campaignName), M, y); y += 5;
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
   doc.text(ascii(`Project: ${i.projectName} | ${i.budgetType} | ${i.status} | ${i.startDate ?? 'no start'} to ${i.endDate ?? 'open'} | Product: ${i.productName ?? 'not linked'} | Generated ${i.generatedAt}`), M, y); y += 8;
@@ -60,10 +60,10 @@ export async function buildCampaignPdf(i: PdfInput): Promise<jsPDF> {
   para('Attribution windows and reporting delays can change Meta-reported numbers for several days. Attributed value is not collected revenue. Estimated contribution = (attributed value - refunds) x product margin - spend; use the real results section for actual profit.');
   if (r.mixed) para('Warning: this campaign has rows at more than one level (campaign, ad set, ad). Totals use only the highest level present to avoid double counting.');
   const pages = doc.getNumberOfPages();
-  for (let n = 1; n <= pages; n++) { doc.setPage(n); doc.setFontSize(7.5); doc.setTextColor(120); doc.text(`ProfitPilot  |  ${ascii(i.projectName)}  |  page ${n} of ${pages}`, M, H - 7); }
+  for (let n = 1; n <= pages; n++) { doc.setPage(n); doc.setFontSize(7.5); doc.setTextColor(120); doc.text(`Andaza  |  ${ascii(i.projectName)}  |  page ${n} of ${pages}`, M, H - 7); }
   return doc;
 }
 export async function downloadCampaignPdf(i: PdfInput) {
   const doc = await buildCampaignPdf(i);
-  doc.save(`profitpilot-${i.campaignName.replace(/[^a-z0-9]+/gi, '-').toLowerCase().replace(/^-|-$/g, '') || 'campaign'}-report.pdf`);
+  doc.save(`andaza-${i.campaignName.replace(/[^a-z0-9]+/gi, '-').toLowerCase().replace(/^-|-$/g, '') || 'campaign'}-report.pdf`);
 }

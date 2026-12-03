@@ -1,4 +1,4 @@
--- 0007: multi-project (multi-tenant) layer for ProfitPilot.
+-- 0007: multi-project (multi-tenant) layer for Andaza.
 -- Adds projects + plans, puts every business table under a project, moves EXISTING data into a first project per user,
 -- adds integrity triggers, makes order/sample-data functions project-aware, and creates a private bucket for project logos.
 -- Run once, after 0001-0006. The whole file is one transaction: if anything fails, nothing is changed.
@@ -347,5 +347,8 @@ create policy "project logos: owner update" on storage.objects for update to aut
   with check (bucket_id = 'project-logos' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "project logos: owner delete" on storage.objects for delete to authenticated
   using (bucket_id = 'project-logos' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Make the API (PostgREST) notice the new tables and functions straight away.
+notify pgrst, 'reload schema';
 
 commit;

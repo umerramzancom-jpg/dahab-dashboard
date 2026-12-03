@@ -72,7 +72,7 @@ export function ReportsSection({ currency, campaigns, adSets, ads, metrics, orde
     if (kind === 'last30') { const r = presetRange('last30', now, tz); setA(r); setB({ from: addDays(r.from, -30), to: addDays(r.from, -1) }); }
     else { setA(presetRange('thisMonth', now, tz)); setB(presetRange('lastMonth', now, tz)); }
   };
-  const exportCompare = () => downloadCsv('profitpilot-period-comparison.csv', ['scope', 'a_from', 'a_to', 'a_spend', 'a_revenue', 'a_net_profit', 'a_roas', 'b_from', 'b_to', 'b_spend', 'b_revenue', 'b_net_profit', 'b_roas', 'profit_change'],
+  const exportCompare = () => downloadCsv('andaza-period-comparison.csv', ['scope', 'a_from', 'a_to', 'a_spend', 'a_revenue', 'a_net_profit', 'a_roas', 'b_from', 'b_to', 'b_spend', 'b_revenue', 'b_net_profit', 'b_roas', 'profit_change'],
     compareRows.map((r) => [r.name, a!.from, a!.to, r.A.spend, r.A.revenue, r.A.profit, r.A.roas, b!.from, b!.to, r.B.spend, r.B.revenue, r.B.profit, r.B.roas, r.A.profit - r.B.profit]));
 
   const delSnap = async (s: Snapshot) => {
@@ -108,7 +108,7 @@ export function ReportsSection({ currency, campaigns, adSets, ads, metrics, orde
                   <td className="p-2">{rep.creatives.filter((x) => x.verdict === 'confirmed_winner').length}</td>
                   <td className="p-2 whitespace-nowrap">
                     <Button variant="ghost" disabled={busy === c.id} onClick={() => pdf(i)} aria-label={`PDF report for ${c.name}`}><FileText size={16} />PDF</Button>
-                    <Button variant="ghost" onClick={() => downloadCsv(`profitpilot-${slug(c.name)}-results.csv`, REPORT_CSV_HEADERS, reportCsvRows(rep))} aria-label={`CSV for ${c.name}`}><Download size={16} />CSV</Button>
+                    <Button variant="ghost" onClick={() => downloadCsv(`andaza-${slug(c.name)}-results.csv`, REPORT_CSV_HEADERS, reportCsvRows(rep))} aria-label={`CSV for ${c.name}`}><Download size={16} />CSV</Button>
                   </td>
                 </tr>))}
             </tbody>

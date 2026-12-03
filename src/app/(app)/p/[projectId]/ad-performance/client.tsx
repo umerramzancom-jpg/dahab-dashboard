@@ -88,7 +88,7 @@ export function PerformanceClient({ userId, currency, products, campaigns, adSet
     return { agg, k: adKpis(agg) };
   }, [rows, fCamp, adSets, ads]);
   const name = (list: { id: string; name: string }[], id: string | null) => list.find((x) => x.id === id)?.name ?? '—';
-  const exportCsv = () => downloadCsv('profitpilot-ad-performance.csv',
+  const exportCsv = () => downloadCsv('andaza-ad-performance.csv',
     ['date', 'campaign', 'ad_set', 'ad', 'level', 'audience', 'creative', 'spend', 'impressions', 'reach', 'link_clicks', 'landing_page_views', 'add_to_carts', 'initiate_checkouts', 'purchases', 'attributed_value', 'refunds', 'cancelled_orders', 'rto_orders', 'roas', 'cpa', 'ctr_pct', 'cpc', 'cpm', 'conversion_rate_pct', 'frequency', 'aov'],
     rows.map((r) => { const k = kpiOf(r); const s = adSets.find((x) => x.id === r.ad_set_id); const a = ads.find((x) => x.id === r.ad_id);
       return [r.metric_date, name(campaigns, r.campaign_id), name(adSets, r.ad_set_id), name(ads, r.ad_id), LEVEL[rowLevel(r)], s ? labelOf(TARGETING, s.targeting_type) : '', a ? labelOf(CREATIVES, a.creative_type) : '',

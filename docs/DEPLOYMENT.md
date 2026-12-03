@@ -1,4 +1,4 @@
-# Deployment guide: Supabase + Vercel (ProfitPilot)
+# Deployment guide: Supabase + Vercel (Andaza)
 
 Time needed: about 30–45 minutes. Nothing here has been run by me against your accounts, so follow it in order and use the checks at each step.
 
@@ -19,7 +19,7 @@ select tablename from pg_tables where schemaname = 'public' and not rowsecurity;
 ```
 Later schema changes: run only the new migration file(s) in order. Never re-run `all-in-one.sql` on a database with data.
 
-## Upgrading from DAHAB (single-project) to ProfitPilot
+## Upgrading from DAHAB (single-project) to Andaza
 Do this if you already run the previous version with real data. The migration `0007_projects.sql` is one transaction: if anything fails nothing changes.
 1. **Back up first.** Export CSVs from the old app (Products, Orders, Ad Performance, Dashboard) and, if your plan offers it, take a Supabase backup.
 2. Run `supabase/migrations/0007_projects.sql` in the SQL Editor (only this file; 0001-0006 are already applied).
@@ -100,3 +100,13 @@ Work through `docs/TESTING.md` (manual section) on the live URL, including a pho
 | Totals look too small on a large account | Should not happen (lists page past 1,000 rows); if it does, report it |
 | Numbers differ from Meta Ads Manager | Expected: attribution windows, reporting delay, attribution ≠ collected revenue |
 | Build fails on Vercel with type errors | Run `npm run build` locally first and fix |
+
+## Integrations setup (WooCommerce) — required for the Integrations page
+
+1. Run migrations **0007** then **0008** in the Supabase SQL editor (or re-run `supabase/all-in-one.sql` on a fresh project). Without 0007 you get "Could not find the table public.projects".
+2. Generate an encryption key: `openssl rand -base64 32`. Set these as **server-only** environment variables on Vercel (never prefix with `NEXT_PUBLIC_`):
+   - `SUPABASE_SERVICE_ROLE_KEY` — needed in this release: imports and credential storage run on the server. Never commit it or expose it to the browser.
+   - `INTEGRATION_ENCRYPTION_KEY` — the key above. To rotate, move the old value to `INTEGRATION_ENCRYPTION_KEY_PREVIOUS` and set a new one.
+   - `CRON_SECRET` — optional; enables the daily scheduled sync (`vercel.json`).
+3. In WooCommerce: Settings → Advanced → REST API → add a key with **Read** permission. The store must use HTTPS. Paste the store URL, consumer key and secret on the Integrations page.
+4. A project's currency is locked once it has integrations, and syncing is blocked if the store currency differs (amounts are never converted).

@@ -1,4 +1,4 @@
-# Production security checklist (ProfitPilot)
+# Production security checklist (Andaza)
 
 Tick each box yourself. "Built in" means the code or schema does it; "You must" means a setting only you can change. Items marked ⚠ are known gaps.
 

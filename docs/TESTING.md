@@ -1,4 +1,4 @@
-# Testing (ProfitPilot)
+# Testing (Andaza)
 
 ## Automated (what each covers)
 | Command | Covers |

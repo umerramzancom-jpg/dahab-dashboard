@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import { createClient } from '@/lib/supabase/client';
+import { friendlyDbError } from '@/lib/db-errors';
 import { CURRENCY_LIST, FALLBACK_TIMEZONES, INDUSTRY_SUGGESTIONS } from '@/lib/currencies';
 import { LOGO_BUCKET } from '@/lib/logo';
 import type { Project } from '@/lib/project';
@@ -127,5 +128,5 @@ function friendly(e: { code?: string; message: string }) {
   if (e.code === '23505') return 'You already have a project with that name.';
   if (e.code === '53400') return 'You have reached the project limit for your plan.';
   if (e.code === '22023' && /time zone/i.test(e.message)) return 'That time zone is not recognised.';
-  return e.message;
+  return friendlyDbError(e);
 }

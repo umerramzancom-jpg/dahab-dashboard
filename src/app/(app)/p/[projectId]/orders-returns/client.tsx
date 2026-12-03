@@ -56,7 +56,7 @@ export function OrdersClient({ currency, products, campaigns, orders, error }: P
     `${o.order_ref} ${o.customer_ref ?? ''}`.toLowerCase().includes(q.toLowerCase())), [orders, q, status, from, to]);
   const f = funnel(rows);
   const cname = (id: string | null) => campaigns.find((c) => c.id === id)?.name ?? '—';
-  const exportCsv = () => downloadCsv('profitpilot-orders.csv',
+  const exportCsv = () => downloadCsv('andaza-orders.csv',
     ['order_id', 'order_date', 'customer_ref', 'campaign', 'status', 'payment_status', 'counts_as_sale', 'items', 'items_total', 'discount', 'shipping_charged', 'refund_amount', 'delivery_cost', 'return_shipping_cost', 'rto_cost', 'cod_fee', 'gateway_fee', 'other_cost', 'product_cost'],
     rows.map((o) => [o.order_ref, o.order_date, o.customer_ref, o.campaign_id ? cname(o.campaign_id) : '', o.status, o.payment_status, isSale(o) ? 'yes' : 'no',
       o.items.map((i) => `${i.quantity}x ${i.product_name}`).join('; '), itemsTotal(o), o.discount, o.shipping_charged, o.refund_amount,
@@ -205,7 +205,7 @@ function ImportPanel({ products, campaigns, onDone }: { products: ProductWithCos
   };
   const download = () => {
     const url = URL.createObjectURL(new Blob([TEMPLATE], { type: 'text/csv' }));
-    const a = document.createElement('a'); a.href = url; a.download = 'profitpilot-orders-template.csv'; a.click(); URL.revokeObjectURL(url);
+    const a = document.createElement('a'); a.href = url; a.download = 'andaza-orders-template.csv'; a.click(); URL.revokeObjectURL(url);
   };
   const run = async () => {
     if (!parsed || parsed.orders.length === 0) return;

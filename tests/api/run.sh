@@ -18,4 +18,4 @@ CONF
 PID=$!
 trap 'kill $PID 2>/dev/null' EXIT
 sleep 3
-node tests/api/${1:-run-local.mjs}
+node --experimental-strip-types --no-warnings tests/api/${1:-run-local.mjs}

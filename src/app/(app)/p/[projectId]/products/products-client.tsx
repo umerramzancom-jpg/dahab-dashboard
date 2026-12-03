@@ -39,7 +39,7 @@ export function ProductsClient({ userId, currency, products, error }: Props) {
     setMsg(null); router.refresh();
   };
 
-  const exportCsv = () => downloadCsv('profitpilot-products.csv',
+  const exportCsv = () => downloadCsv('andaza-products.csv',
     ['name', 'sku', 'category', 'status', 'selling_price', ...COST_DEFS.map((d) => `${d.key}_amount`), 'total_pre_marketing_costs', 'contribution_before_ads', 'contribution_margin_pct', 'breakeven_roas'],
     rows.map((p) => {
       const lines = p.costs.map((c) => ({ key: c.cost_key, basis: c.basis, value: c.value }));

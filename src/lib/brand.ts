@@ -1,1 +1,1 @@
-export const BRAND = { name: 'ProfitPilot', tagline: 'Know your real profit, project by project.', slug: 'profitpilot' } as const;
+export const BRAND = { name: 'Andaza', tagline: 'Know your real profit, project by project.', slug: 'andaza' } as const;

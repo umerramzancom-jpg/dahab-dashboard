@@ -46,7 +46,7 @@ export function DashboardClient({ currency, campaigns, adSets, ads, metrics, ord
   const daily = d.daily.map((x) => ({ ...x, label: short(x.date) }));
   const camps = d.byCampaign.filter((c) => c.spend > 0 || c.revenue > 0);
 
-  const exportDaily = () => downloadCsv(`profitpilot-daily-${range.from}-to-${range.to}.csv`,
+  const exportDaily = () => downloadCsv(`andaza-daily-${range.from}-to-${range.to}.csv`,
     ['date', 'collected_revenue', 'ad_spend', 'orders_placed', 'successful_sales', 'real_roas', 'attributed_roas', 'net_profit_after_ads'],
     d.daily.map((x) => [x.date, x.revenue, x.spend, x.orders, x.sales, x.roas, x.attributedRoas, x.profit]));
 

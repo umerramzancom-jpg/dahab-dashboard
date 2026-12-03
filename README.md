@@ -1,8 +1,8 @@
-# ProfitPilot
+# Andaza
 
 A multi-user, multi-project profit and ad-performance platform for online businesses. Each user has a private workspace with any number of **projects** (one per business or store). Every project has its own products, costs, orders, ad campaigns, dashboard and settings, fully isolated by Postgres Row Level Security.
 
-ProfitPilot grew out of the DAHAB Ads Profitability & Testing Dashboard. All DAHAB functionality is preserved, and existing DAHAB data is migrated into a project automatically (see `docs/DEPLOYMENT.md`, "Upgrading from DAHAB").
+Andaza grew out of the DAHAB Ads Profitability & Testing Dashboard. All DAHAB functionality is preserved, and existing DAHAB data is migrated into a project automatically (see `docs/DEPLOYMENT.md`, "Upgrading from DAHAB").
 
 **Stack:** Next.js 15 (App Router), TypeScript, Tailwind CSS 3, Recharts, Supabase (Auth, Postgres, Storage, RLS), Zod 4, React Hook Form, Vercel.
 

@@ -42,7 +42,9 @@ export function startProxy(target = 3333, port = 3334) {
   });
 }
 export const URL_ = 'http://127.0.0.1:3334';
+export const SERVICE_KEY = signJwt({ role: 'service_role' });
 const opts = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
+export const adminClient = () => createClient(URL_, SERVICE_KEY, opts);
 export const anonClient = () => createClient(URL_, ANON_KEY, opts);
 export const userJwt = (uid, extra = {}) => signJwt({ role: 'authenticated', sub: uid, ...extra });
 export const userClient = (uid) => createClient(URL_, ANON_KEY, { ...opts, global: { headers: { Authorization: `Bearer ${userJwt(uid)}` } } });
