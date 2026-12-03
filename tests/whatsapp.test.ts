@@ -40,7 +40,7 @@ const P = '11111111-0000-0000-0000-00000000000a', U = 'aaaaaaaa-0000-0000-0000-0
 // ---- templates
 {
   const t = (over: Partial<MetaTemplate>): MetaTemplate => ({ id: '1', name: 'x', language: 'en', category: 'UTILITY', status: 'APPROVED', components: [{ type: 'BODY', text: 'Hi {{1}}, order {{2}} is {{1}}' }], ...over });
-  assert.deepEqual(describeTemplate(t({})), { body: 'Hi {{1}}, order {{2}} is {{1}}', paramCount: 2, supported: true, reason: null });
+  assert.deepEqual(describeTemplate(t({})), { body: 'Hi {{1}}, order {{2}} is {{1}}', paramCount: 2, supported: true, reason: null, buttons: [] });
   assert.equal(describeTemplate(t({ components: [{ type: 'HEADER', format: 'IMAGE' }, { type: 'BODY', text: 'Hi' }] })).supported, false, 'media header');
   assert.equal(describeTemplate(t({ components: [{ type: 'BODY', text: 'Hi' }, { type: 'BUTTONS', buttons: [{ type: 'URL', url: 'https://x.example/{{1}}' }] }] })).supported, false, 'button variable');
   assert.equal(describeTemplate(t({ components: [{ type: 'BODY', text: 'Hi' }, { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Yes' }, { type: 'URL', url: 'https://x.example' }] }] })).supported, true, 'plain buttons are fine');

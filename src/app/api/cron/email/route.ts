@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { integrationEnvStatus } from '@/lib/server/env';
 import { runEmailCron } from '@/lib/server/email';
 import { runWhatsappCron } from '@/lib/server/whatsapp';
+import { runConfirmationCron } from '@/lib/server/confirmation';
 import { runAttributionCron } from '@/lib/server/attribution';
 import { runAutomationCron } from '@/lib/server/automation';
 
@@ -22,5 +23,6 @@ export async function GET(req: Request) {
   const email = await runEmailCron(start + 34_000).catch((e) => { console.error('[cron] email failed:', (e as Error).message); return { error: true }; });
   const whatsapp = await runWhatsappCron(start + 52_000).catch((e) => { console.error('[cron] whatsapp failed:', (e as Error).message); return { error: true }; });
   const attribution = await runAttributionCron(start + 57_000).catch((e) => { console.error('[cron] attribution failed:', (e as Error).message); return { error: true }; });
-  return NextResponse.json({ automations, email, whatsapp, attribution });
+  const confirmation = await runConfirmationCron(start + 58_000).catch((e) => { console.error('[cron] confirmation failed:', (e as Error).message); return { error: true }; });
+  return NextResponse.json({ automations, email, whatsapp, attribution, confirmation });
 }

@@ -180,6 +180,14 @@ export function createIntegrationService(deps: ServiceDeps) {
       };
       return runSync({ admin, getWoo, now }, integ.id, { mode: i.mode ?? 'incremental', trigger: i.trigger ?? 'manual', budgetMs: i.budgetMs ?? 45_000, maxPages: i.maxPages });
     },
+    /** Server only: a client for a connected store, used to write an order status back to WooCommerce. */
+    async wooClientFor(integrationId: string): Promise<WooClient> {
+      const { data } = await admin.from('integrations').select('id,provider,external_account_id,config,status').eq('id', integrationId).maybeSingle();
+      const row = data as { id: string; provider: string; external_account_id: string; config: { store_base_url?: string } | null; status: string } | null;
+      if (!row || row.provider !== 'woocommerce' || row.status === 'disconnected') throw new WooError('not_found', 'The store connection was not found or is disconnected.');
+      const secrets = await loadSecrets(row.id);
+      return wooFor(parseStore(row.config?.store_base_url ?? `https://${row.external_account_id}`).baseUrl, secrets.consumer_key, secrets.consumer_secret);
+    },
   };
 }
 

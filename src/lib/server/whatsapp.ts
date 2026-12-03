@@ -51,7 +51,9 @@ export async function handleWhatsappHook(req: Request, id: string): Promise<Next
     if (!integrationEnvStatus().ready) return NextResponse.json({ ok: false }, { status: 503 });
     const raw = await req.text();
     if (raw.length > 1_000_000) return NextResponse.json({ ok: false }, { status: 413 });
-    const r = await handleWhatsappWebhook(whatsappDeps(new URL(req.url).origin), id, raw, req.headers.get('x-hub-signature-256'));
+    const origin = new URL(req.url).origin;
+    const r = await handleWhatsappWebhook(whatsappDeps(origin), id, raw, req.headers.get('x-hub-signature-256'));
+    if (r.status === 200 && r.taps?.length) { const { handleConfirmationTaps } = await import('./confirmation'); await handleConfirmationTaps(origin, r.taps); }     // a failure here returns 500 so Meta delivers again
     return NextResponse.json(r.body, { status: r.status, headers: { 'cache-control': 'no-store' } });
   } catch (e) { console.error('[whatsapp webhook] unexpected error:', (e as Error).message); return NextResponse.json({ ok: false }, { status: 500 }); }
 }

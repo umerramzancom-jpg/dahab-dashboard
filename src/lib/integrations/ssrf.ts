@@ -65,7 +65,7 @@ export function normalizeStoreUrl(input: string, opts: { allowHttp?: boolean } =
   return { origin, host: u.host.toLowerCase(), basePath, baseUrl: origin + basePath };
 }
 
-export interface RequestOptions { url: string; method?: 'GET' | 'POST'; headers?: Record<string, string>; timeoutMs?: number; maxBytes?: number; allowPrivate?: boolean }
+export interface RequestOptions { url: string; method?: 'GET' | 'POST'; body?: string; headers?: Record<string, string>; timeoutMs?: number; maxBytes?: number; allowPrivate?: boolean }
 export interface RequestResult { status: number; headers: Record<string, string>; body: string }
 export type RequestFn = (o: RequestOptions) => Promise<RequestResult>;
 
@@ -89,7 +89,7 @@ export const safeRequest: RequestFn = (o) => new Promise<RequestResult>((resolve
   let done = false;
   const finish = (fn: () => void) => { if (!done) { done = true; clearTimeout(timer); fn(); } };
   const req = mod.request({ protocol: u.protocol, hostname, port: u.port || undefined, path: u.pathname + u.search, method: o.method ?? 'GET', lookup, agent: false,
-    headers: { accept: 'application/json', 'accept-encoding': 'identity', 'user-agent': 'Andaza/1.0 (store sync)', ...(o.headers ?? {}) } }, (res) => {
+    headers: { accept: 'application/json', 'accept-encoding': 'identity', 'user-agent': 'Andaza/1.0 (store sync)', ...(o.body !== undefined ? { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(o.body)) } : {}), ...(o.headers ?? {}) } }, (res) => {
     const chunks: Buffer[] = []; let size = 0;
     res.on('data', (c: Buffer) => { size += c.length; if (size > maxBytes) { res.destroy(); req.destroy(); return finish(() => reject(new ResponseTooLargeError())); } chunks.push(c); });
     res.on('end', () => finish(() => resolve({ status: res.statusCode ?? 0, headers: Object.fromEntries(Object.entries(res.headers).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v.join(', ') : String(v ?? '')])), body: Buffer.concat(chunks).toString('utf8') })));
@@ -97,5 +97,5 @@ export const safeRequest: RequestFn = (o) => new Promise<RequestResult>((resolve
   });
   const timer = setTimeout(() => { req.destroy(); finish(() => reject(new Error('The store took too long to respond'))); }, timeoutMs);
   req.on('error', (e) => finish(() => reject(e)));
-  req.end();
+  req.end(o.body);
 });

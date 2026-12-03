@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BarChart3, Workflow, Calculator, FileBarChart, FileText, Mail, MessageCircle, MessagesSquare, Send, FlaskConical, FolderKanban, Gauge, Layers, LayoutDashboard, LogOut, Megaphone, Menu, Moon, Package, Plug, Radar, Receipt, Scale, Settings, Sparkles, Sun, Target, UserRound, Users, X } from 'lucide-react';
+import { ShieldCheck, BarChart3, Workflow, Calculator, FileBarChart, FileText, Mail, MessageCircle, MessagesSquare, Send, FlaskConical, FolderKanban, Gauge, Layers, LayoutDashboard, LogOut, Megaphone, Menu, Moon, Package, Plug, Radar, Receipt, Scale, Settings, Sparkles, Sun, Target, UserRound, Users, X } from 'lucide-react';
 import { BRAND } from '@/lib/brand';
 import { initials } from '@/lib/project';
 import { cn } from '@/lib/utils';
@@ -17,7 +17,7 @@ const GROUPS: { label: string; items: { slug: string; title: string; icon: Icon 
   { label: 'Customers', items: [{ slug: 'customers', title: 'Customers', icon: Users }, { slug: 'customers/segments', title: 'Segments', icon: Layers }, { slug: 'tracking', title: 'Website tracking', icon: Radar }] },
   { label: 'Email', items: [{ slug: 'email', title: 'Campaigns', icon: Mail }, { slug: 'email/templates', title: 'Templates', icon: FileText }, { slug: 'email/settings', title: 'Email settings', icon: Send }] },
   { label: 'WhatsApp', items: [{ slug: 'whatsapp', title: 'Campaigns', icon: MessageCircle }, { slug: 'whatsapp/inbox', title: 'Conversations', icon: MessagesSquare }, { slug: 'whatsapp/templates', title: 'WA templates', icon: FileText }, { slug: 'whatsapp/settings', title: 'WhatsApp settings', icon: Settings }] },
-  { label: 'Automation', items: [{ slug: 'automations', title: 'Automations', icon: Workflow }, { slug: 'campaign-analytics', title: 'Campaign analytics', icon: BarChart3 }] },
+  { label: 'Automation', items: [{ slug: 'automations', title: 'Automations', icon: Workflow }, { slug: 'order-confirmation', title: 'Order confirmation', icon: ShieldCheck }, { slug: 'campaign-analytics', title: 'Campaign analytics', icon: BarChart3 }] },
   { label: 'Advertising', items: [{ slug: 'campaigns', title: 'Campaigns', icon: Megaphone }, { slug: 'ad-performance', title: 'Ad Performance', icon: Target }] },
   { label: 'Sales & reports', items: [{ slug: 'orders-returns', title: 'Orders & Returns', icon: Receipt }, { slug: 'profitability-reports', title: 'Profitability Reports', icon: FileBarChart }] },
   { label: 'Setup', items: [{ slug: 'integrations', title: 'Integrations', icon: Plug }, { slug: 'settings', title: 'Project Settings', icon: Settings }] },

@@ -14,7 +14,7 @@ export function verifyHandshake(q: { mode: string | null; token: string | null; 
 }
 
 export interface WaStatus { id: string; status: 'sent' | 'delivered' | 'read' | 'failed'; at: string; code: string | null; error: string | null }
-export interface WaInbound { id: string; phone: string; body: string; type: string; at: string }
+export interface WaInbound { id: string; phone: string; body: string; type: string; at: string; payload: string | null }
 export interface WaTemplateEvent { metaId: string; status: string; reason: string | null }
 export interface ParsedHook { statuses: WaStatus[]; inbound: WaInbound[]; templates: WaTemplateEvent[] }
 const iso = (ts: unknown) => { const n = Number(ts); return Number.isFinite(n) && n > 0 ? new Date(n * 1000).toISOString() : new Date().toISOString(); };
@@ -45,7 +45,9 @@ export function parseMetaPayload(body: unknown, phoneNumberId: string): ParsedHo
         : type === 'button' ? String((m.button as { text?: string } | undefined)?.text ?? '')
         : type === 'interactive' ? String(((m.interactive as Record<string, { title?: string }> | undefined)?.button_reply ?? (m.interactive as Record<string, { title?: string }> | undefined)?.list_reply)?.title ?? '')
         : `[${type} message]`;
-      out.inbound.push({ id: String(m.id), phone: '+' + from, body: text.slice(0, 4096), type: type.slice(0, 30), at: iso(m.timestamp) });
+      // the tap on a quick-reply button of one of our templates carries the payload we put on it
+      const payload = type === 'button' ? String((m.button as { payload?: string } | undefined)?.payload ?? '') : type === 'interactive' ? String(((m.interactive as Record<string, { id?: string }> | undefined)?.button_reply)?.id ?? '') : '';
+      out.inbound.push({ id: String(m.id), phone: '+' + from, body: text.slice(0, 4096), type: type.slice(0, 30), at: iso(m.timestamp), payload: payload ? payload.slice(0, 300) : null });
     }
   }
   return out;

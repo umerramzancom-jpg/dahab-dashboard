@@ -33,9 +33,9 @@ export function createWooClient(o: WooClientOptions) {
     return `${o.baseUrl}/wp-json/wc/v3/${path}${q.size ? `?${q.toString()}` : ''}`;
   };
 
-  async function once(path: string, params: Params) {
+  async function once(path: string, params: Params, init?: { body: string }) {
     try {
-      return await o.request({ url: url(path, params), headers: authInQuery ? {} : { authorization: basic }, timeoutMs: o.timeoutMs ?? 20_000, maxBytes: o.maxBytes ?? 8_000_000, allowPrivate: o.allowPrivate });
+      return await o.request({ url: url(path, params), ...(init ? { method: 'POST' as const, body: init.body } : {}), headers: authInQuery ? {} : { authorization: basic }, timeoutMs: o.timeoutMs ?? 20_000, maxBytes: o.maxBytes ?? 8_000_000, allowPrivate: o.allowPrivate });
     } catch (e) {
       const name = (e as Error).name;
       if (name === 'BlockedHostError' || name === 'UrlError') throw new WooError('blocked', (e as Error).message);
@@ -44,15 +44,16 @@ export function createWooClient(o: WooClientOptions) {
     }
   }
 
-  async function call(path: string, params: Params = {}): Promise<{ json: unknown; headers: Record<string, string> }> {
+  async function call(path: string, params: Params = {}, write?: { body: string }): Promise<{ json: unknown; headers: Record<string, string> }> {
     let attempt = 0;
     for (;;) {
       let res;
-      try { res = await once(path, params); }
+      try { res = await once(path, params, write); }
       catch (e) { if (e instanceof WooError && e.kind === 'network' && attempt < retries) { attempt++; await sleep(400 * attempt); continue; } throw e; }
       const { status } = res;
       if (status === 401 && !authInQuery) { authInQuery = true; continue; }                                           // retry once with query-string keys
       if (status === 404 && !useRestRoute && /^\s*</.test(res.body) ) { useRestRoute = true; continue; }              // HTML 404: try the plain-permalink route
+      if (write && (status === 401 || status === 403)) throw new WooError('forbidden', 'These API keys cannot change orders. In WooCommerce open Settings, Advanced, REST API and create a key with Read/Write permission, then reconnect the store in Integrations.', status);
       if (status === 401) throw new WooError('auth', 'The store rejected the API keys. Check the consumer key and secret.', 401);
       if (status === 403) throw new WooError('forbidden', 'These API keys do not have permission to read this data. Create a key with Read access.', 403);
       if (status === 404) throw new WooError('not_found', 'The WooCommerce REST API was not found at this URL. Is WooCommerce installed and the REST API enabled?', 404);
@@ -94,6 +95,20 @@ export function createWooClient(o: WooClientOptions) {
       list<unknown>('products', { per_page: p.perPage ?? 100, page: p.page, orderby: 'id', order: 'asc', status: 'any', modified_after: p.modifiedAfter, dates_are_gmt: p.modifiedAfter ? true : undefined, _fields: PRODUCT_FIELDS }),
     listVariations: (productId: number, p: { page: number; perPage?: number }) =>
       list<unknown>(`products/${Math.trunc(productId)}/variations`, { per_page: p.perPage ?? 100, page: p.page, _fields: VARIATION_FIELDS }),
+    /** Changes an order's status (and adds a private note). Needs a Read/Write API key. POST to the order is WooCommerce's update call. */
+    async updateOrderStatus(orderId: number, status: string, note?: string): Promise<{ status: string }> {
+      if (!Number.isInteger(orderId) || orderId <= 0) throw new WooError('invalid_response', 'Invalid order id');
+      const { json } = await call(`orders/${orderId}`, {}, { body: JSON.stringify({ status }) });
+      const got = String((json as { status?: unknown })?.status ?? '');
+      if (!got) throw new WooError('invalid_response', 'The store did not confirm the change.');
+      if (note) { try { await call(`orders/${orderId}/notes`, {}, { body: JSON.stringify({ note: note.slice(0, 500), customer_note: false }) }); } catch { /* the note is a courtesy: the status change already worked */ } }
+      return { status: got };
+    },
+    /** Saves an order with no changes. Used to check that the keys may edit orders (a read-only key is refused here). */
+    async touchOrder(orderId: number): Promise<void> {
+      if (!Number.isInteger(orderId) || orderId <= 0) throw new WooError('invalid_response', 'Invalid order id');
+      await call(`orders/${orderId}`, { _fields: 'id' }, { body: '{}' });
+    },
     listOrders: (p: { page: number; perPage?: number; modifiedAfter?: string; createdAfter?: string }) =>
       list<unknown>('orders', { per_page: p.perPage ?? 100, page: p.page, orderby: 'modified', order: 'asc', status: 'any', modified_after: p.modifiedAfter, after: p.createdAfter, dates_are_gmt: p.modifiedAfter || p.createdAfter ? true : undefined, _fields: ORDER_FIELDS }),
   };

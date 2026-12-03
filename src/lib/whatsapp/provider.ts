@@ -1,7 +1,7 @@
 // WhatsApp provider adapter. The official Meta WhatsApp Cloud API first; another provider (a Business Solution Provider) only needs to implement WaProvider.
 // No unofficial WhatsApp Web automation is used anywhere.
 export const GRAPH = 'https://graph.facebook.com/v21.0';
-export interface WaOut { to: string; kind: 'template' | 'text'; template?: { name: string; language: string; params: string[] }; text?: string }
+export interface WaOut { to: string; kind: 'template' | 'text'; template?: { name: string; language: string; params: string[]; buttonPayloads?: (string | null)[] }; text?: string }
 export interface WaSendResult { ok: boolean; providerId?: string; error?: string; code?: string; retry?: boolean; authFailed?: boolean }
 export interface WaVerify { ok: boolean; detail: string; displayPhone?: string; verifiedName?: string; quality?: string; busy?: boolean }
 export interface MetaTemplate { id: string; name: string; language: string; category: string; status: string; rejected_reason?: string; parameter_format?: string; components: Record<string, unknown>[] }
@@ -29,7 +29,8 @@ export function metaProvider(c: MetaCreds, fetchFn: FetchFn = fetch as unknown a
   const payload = (m: WaOut) => m.kind === 'text'
     ? { messaging_product: 'whatsapp', recipient_type: 'individual', to: m.to.replace(/^\+/, ''), type: 'text', text: { preview_url: false, body: m.text ?? '' } }
     : { messaging_product: 'whatsapp', recipient_type: 'individual', to: m.to.replace(/^\+/, ''), type: 'template',
-        template: { name: m.template!.name, language: { code: m.template!.language }, ...(m.template!.params.length ? { components: [{ type: 'body', parameters: m.template!.params.map((t) => ({ type: 'text', text: t })) }] } : {}) } };
+        template: { name: m.template!.name, language: { code: m.template!.language }, ...((m.template!.params.length || m.template!.buttonPayloads?.some(Boolean)) ? { components: [...(m.template!.params.length ? [{ type: 'body', parameters: m.template!.params.map((t) => ({ type: 'text', text: t })) }] : []),
+            ...(m.template!.buttonPayloads ?? []).flatMap((pl, i) => (pl ? [{ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload: pl }] }] : []))] } : {}) } };
   return {
     async send(m) {
       const { status, json } = await call(`/${c.phoneNumberId}/messages`, { method: 'POST', body: payload(m) });
@@ -70,7 +71,7 @@ export function metaProvider(c: MetaCreds, fetchFn: FetchFn = fetch as unknown a
 }
 
 /** Turns a synced template into what Andaza can send: the body text, the number of {{n}} variables, and whether this template is supported. */
-export function describeTemplate(t: MetaTemplate): { body: string; paramCount: number; supported: boolean; reason: string | null } {
+export function describeTemplate(t: MetaTemplate): { body: string; paramCount: number; supported: boolean; reason: string | null; buttons: { type: string; text: string }[] } {
   const comps = t.components ?? [];
   const body = String((comps.find((c) => c.type === 'BODY') as { text?: string } | undefined)?.text ?? '');
   const nums = [...body.matchAll(/\{\{\s*(\d+)\s*\}\}/g)].map((m) => Number(m[1]));
@@ -88,7 +89,8 @@ export function describeTemplate(t: MetaTemplate): { body: string; paramCount: n
     if (['CAROUSEL', 'LIMITED_TIME_OFFER'].includes(String(c.type))) { reason = 'Carousel and limited-time-offer templates are not supported yet.'; break; }
   }
   if (!reason && !body) reason = 'Has no body text.';
-  return { body, paramCount: count, supported: !reason, reason };
+  const buttons = comps.filter((c) => c.type === 'BUTTONS').flatMap((c) => ((c.buttons as Record<string, unknown>[] | undefined) ?? []).map((b) => ({ type: String(b.type ?? ''), text: String(b.text ?? '').slice(0, 40) }))).slice(0, 10);
+  return { body, paramCount: count, supported: !reason, reason, buttons };
 }
 /** The body as the customer sees it, with the numbered variables filled in (for the message history). */
 export const fillBody = (body: string, params: string[]) => body.replace(/\{\{\s*(\d+)\s*\}\}/g, (_, n: string) => params[Number(n) - 1] ?? '');

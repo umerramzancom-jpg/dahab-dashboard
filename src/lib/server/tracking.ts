@@ -5,6 +5,7 @@ import { MAX_BODY } from '@/lib/tracking/validate';
 import { queueOrderEmails } from '@/lib/email/service';
 import { whatsappDeps } from './whatsapp';
 import { attributeAfterOrder } from './attribution';
+import { startOrderConfirmation } from './confirmation';
 import { queueOrderAutomations } from './automation';
 import { queueOrderWhatsapp } from '@/lib/whatsapp/service';
 import { emailDeps } from './email';
@@ -37,7 +38,7 @@ export async function handleWebhook(req: Request, siteId: string): Promise<NextR
     const raw = await req.text();
     if (raw.length > 1_000_000) return NextResponse.json({ ok: false }, { status: 413 });
     const r = await processWebhook(adminClient(), keyRing(), siteId, raw, { signature: req.headers.get('x-wc-webhook-signature'), deliveryId: req.headers.get('x-wc-webhook-delivery-id'), topic: req.headers.get('x-wc-webhook-topic') },
-      { onOrder: async (projectId, order, currency) => { const origin = new URL(req.url).origin; await queueOrderEmails(emailDeps(origin), projectId, order, currency); await queueOrderWhatsapp(whatsappDeps(origin), projectId, order, currency); await queueOrderAutomations(origin, projectId, order, currency); await attributeAfterOrder(projectId); } });
+      { onOrder: async (projectId, order, currency) => { const origin = new URL(req.url).origin; await queueOrderEmails(emailDeps(origin), projectId, order, currency); await queueOrderWhatsapp(whatsappDeps(origin), projectId, order, currency); await queueOrderAutomations(origin, projectId, order, currency); await attributeAfterOrder(projectId); await startOrderConfirmation(origin, projectId, order, currency); } });
     return NextResponse.json(r.body, { status: r.status, headers: { 'cache-control': 'no-store' } });
   } catch (e) { console.error('[webhook] unexpected error:', (e as Error).message); return NextResponse.json({ ok: false }, { status: 500 }); }
 }

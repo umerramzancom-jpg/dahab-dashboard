@@ -38,3 +38,7 @@ do $$ begin if to_regclass('public.attribution_touchpoints') is not null then
   revoke all on attribution_touchpoints from anon, authenticated;
   grant select on attribution_touchpoints to authenticated;
 end if; end $$;
+do $$ begin if to_regclass('public.order_confirmations') is not null then
+  revoke all on confirmation_settings, order_confirmations from anon, authenticated;
+  grant select on confirmation_settings, order_confirmations to authenticated;
+end if; end $$;

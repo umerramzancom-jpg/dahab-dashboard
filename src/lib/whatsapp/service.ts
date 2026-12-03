@@ -93,7 +93,7 @@ export async function syncTemplates(d: WaDeps, userId: string, projectId: string
   const c = await loadConn(d.admin, projectId); if (!ready(c)) throw bad('Connect WhatsApp first (WhatsApp settings).');
   const r = await providerFor(d, c).listTemplates();
   if (!r.ok) throw bad(r.error, r.busy ? 502 : 400);
-  const rows = r.templates.filter((t) => t.name && t.language).map((t) => { const x = describeTemplate(t); return { user_id: c.user_id, project_id: projectId, meta_id: t.id || null, name: t.name.slice(0, 512), language: t.language.slice(0, 20), category: t.category, status: t.status, rejected_reason: t.rejected_reason?.slice(0, 300) ?? null, components: t.components, body: x.body.slice(0, 4096), param_count: Math.min(20, x.paramCount), supported: x.supported, unsupported_reason: x.reason, synced_at: nowOf(d).toISOString() }; });
+  const rows = r.templates.filter((t) => t.name && t.language).map((t) => { const x = describeTemplate(t); return { user_id: c.user_id, project_id: projectId, meta_id: t.id || null, name: t.name.slice(0, 512), language: t.language.slice(0, 20), category: t.category, status: t.status, rejected_reason: t.rejected_reason?.slice(0, 300) ?? null, components: t.components, body: x.body.slice(0, 4096), param_count: Math.min(20, x.paramCount), supported: x.supported, unsupported_reason: x.reason, buttons: x.buttons, synced_at: nowOf(d).toISOString() }; });
   if (rows.length) { const { error } = await d.admin.from('whatsapp_templates').upsert(rows, { onConflict: 'project_id,name,language' }); if (error) throw new ServiceError('internal', 'Could not save the templates', 500); }
   const { data: have } = await d.admin.from('whatsapp_templates').select('id,name,language').eq('project_id', projectId);
   const keep = new Set(rows.map((x) => `${x.name}|${x.language}`));
@@ -148,6 +148,16 @@ export async function sendTest(d: WaDeps, userId: string, v: { projectId: string
 }
 
 /** Sends queued messages (one project, optionally one campaign or kind) until the time budget or the limit runs out. */
+/** The button payloads for an order-confirmation message: the confirm and decline buttons carry the question's id, any other button a harmless marker. */
+async function confirmPayloads(admin: WaDeps['admin'], confirmationId: string): Promise<(string | null)[]> {
+  const { data: c } = await admin.from('order_confirmations').select('project_id').eq('id', confirmationId).maybeSingle();
+  const pid = (c as { project_id?: string } | null)?.project_id; if (!pid) return [];
+  const [{ data: st }, ] = await Promise.all([admin.from('confirmation_settings').select('template_id,confirm_button,decline_button').eq('project_id', pid).maybeSingle()]);
+  const s = st as { template_id: string | null; confirm_button: number; decline_button: number } | null; if (!s?.template_id) return [];
+  const { data: t } = await admin.from('whatsapp_templates').select('buttons').eq('id', s.template_id).maybeSingle();
+  const btns = ((t as { buttons?: { type: string }[] } | null)?.buttons ?? []);
+  return btns.map((b, i) => (b.type !== 'QUICK_REPLY' ? null : `cf:${confirmationId}:${i === s.confirm_button ? 'y' : i === s.decline_button ? 'n' : 'x'}`));
+}
 export async function processQueue(d: WaDeps, projectId: string, o: { campaignId?: string | null; kind?: 'promotional' | 'transactional' | 'service' | null; limit: number; deadline: number }) {
   const out = { sent: 0, failed: 0 };
   const c = await loadConn(d.admin, projectId);
@@ -171,12 +181,12 @@ export async function processQueue(d: WaDeps, projectId: string, o: { campaignId
       if (!r.template_id) { await fail(r.id, 'No template was chosen'); continue; }
       if (!tpls.has(r.template_id)) { const { data } = await d.admin.from('whatsapp_templates').select('id,name,language,category,status,body,param_count,supported').eq('id', r.template_id).maybeSingle(); tpls.set(r.template_id, (data as Tpl | null)); }
       const t = tpls.get(r.template_id);
-      let raw: string[] | null = null, vars: Record<string, string>;
+      let raw: string[] | null = null, vars: Record<string, string>, confirm: string | null = null;
       if (r.kind === 'promotional' && r.campaign_id) {
         if (!camps.has(r.campaign_id)) { const { data } = await d.admin.from('whatsapp_campaigns').select('params').eq('id', r.campaign_id).maybeSingle(); camps.set(r.campaign_id, data ? ((data as { params: string[] }).params) : null); }
         raw = camps.get(r.campaign_id) ?? null; vars = { customer_name: r.customer_name?.trim() || 'there', store_name: store.name, cart_url: store.cartUrl, product_name: '' };
       } else if (!r.event && Array.isArray((r.vars as { _params?: unknown } | null)?._params)) {      // an automation step: its own variables, filled from the run
-        const { _params, ...rest } = r.vars as Record<string, unknown>; raw = (_params as unknown[]).map((x) => String(x ?? '')); vars = { store_name: store.name, cart_url: store.cartUrl, ...(rest as Record<string, string>) };
+        const { _params, _confirm, ...rest } = r.vars as Record<string, unknown>; if (typeof _confirm === 'string') confirm = _confirm; raw = (_params as unknown[]).map((x) => String(x ?? '')); vars = { store_name: store.name, cart_url: store.cartUrl, ...(rest as Record<string, string>) };
       } else {
         const ev = r.event ?? ''; if (!rules.has(ev)) { const { data } = await d.admin.from('whatsapp_rules').select('params,enabled').eq('project_id', projectId).eq('event', ev).maybeSingle(); rules.set(ev, data && (data as { enabled: boolean }).enabled ? ((data as { params: string[] }).params) : null); }
         raw = rules.get(ev) ?? null; vars = { store_name: store.name, cart_url: store.cartUrl, ...(r.vars ?? {}) };
@@ -185,7 +195,7 @@ export async function processQueue(d: WaDeps, projectId: string, o: { campaignId
       if (raw.length !== t.param_count) { await fail(r.id, 'The template variables no longer match the template. Sync templates and check the rule or campaign.'); continue; }
       const tag: Tag | null = r.campaign_id && r.kind === 'promotional' ? { kind: 'whatsapp_campaign', id: r.campaign_id, medium: 'whatsapp' } : autoOf.has(r.id) ? { kind: 'automation', id: autoOf.get(r.id)!, medium: 'whatsapp' } : null;
       const params = raw.map((p) => { const v = cleanParam(renderText(String(p), vars)); return tag && hosts.size ? tagText(v, tag, hosts) : v; });
-      prepared.push({ id: r.id, msg: { to: r.phone, kind: 'template', template: { name: t.name, language: t.language, params } }, body: fillBody(t.body, params) });
+      prepared.push({ id: r.id, msg: { to: r.phone, kind: 'template', template: { name: t.name, language: t.language, params, ...(confirm ? { buttonPayloads: await confirmPayloads(d.admin, confirm) } : {}) } }, body: fillBody(t.body, params) });
     }
     for (let i = 0; i < prepared.length; i += 5) {
       const chunk = prepared.slice(i, i + 5);
@@ -282,7 +292,7 @@ export async function whatsappHandshake(d: WaDeps, connectionId: string, q: { mo
   try { return verifyHandshake(q, decryptJson<{ token: string }>(c.verify_token_enc, d.keys, verAad(c.id)).value.token); } catch { return null; }
 }
 /** POST from Meta: delivery statuses, customer messages and template approvals. Every request must carry a valid signature. */
-export async function handleWhatsappWebhook(d: WaDeps, connectionId: string, raw: string, signature: string | null): Promise<{ status: number; body: Record<string, unknown> }> {
+export async function handleWhatsappWebhook(d: WaDeps, connectionId: string, raw: string, signature: string | null): Promise<{ status: number; body: Record<string, unknown>; projectId?: string; taps?: { phone: string; payload: string }[] }> {
   const { data } = await d.admin.from('whatsapp_connections').select(CONN_COLS).eq('id', connectionId).maybeSingle();
   const c = data as Conn | null;
   if (!c || !c.app_secret_enc || !c.phone_number_id) return { status: 404, body: { ok: false } };
@@ -296,7 +306,7 @@ export async function handleWhatsappWebhook(d: WaDeps, connectionId: string, raw
   for (const m of parsed.inbound) { const r = await d.admin.rpc('wa_record_inbound', { p_project: c.project_id, p_provider_id: m.id, p_phone: m.phone, p_body: m.body, p_type: m.type, p_at: m.at }); if (r.error) failedWrites++; }
   for (const t of parsed.templates) await d.admin.from('whatsapp_templates').update({ status: t.status, rejected_reason: t.reason, synced_at: nowOf(d).toISOString() }).eq('project_id', c.project_id).eq('meta_id', t.metaId);
   if (failedWrites) return { status: 500, body: { ok: false } };      // Meta retries a failed delivery
-  return { status: 200, body: { ok: true, statuses: parsed.statuses.length, inbound: parsed.inbound.length } };
+  return { status: 200, body: { ok: true, statuses: parsed.statuses.length, inbound: parsed.inbound.length }, projectId: c.project_id, taps: parsed.inbound.filter((m) => m.payload).map((m) => ({ phone: m.phone, payload: m.payload! })) };
 }
 
 /** Scheduled job: start campaigns that are due, keep sending, and retry queued messages. */

@@ -54,3 +54,6 @@ Written before any CRM code, from reading the real codebase (migrations 0001-001
 - Phase 5 (WhatsApp Cloud API: provider adapter, template sync, order notifications, campaigns, conversations, message history): done. Needs migration 0016. Only the official Meta Cloud API is implemented; other providers need a new adapter. Abandoned-cart and other automatic messages come with Phase 6.
 - Phase 6 (automations: 12 starter workflows, triggers, waits, conditions, email and WhatsApp steps, frequency caps, run history, retry): done. Needs migration 0017. Baseline rule: people already in a segment, or customers created before switch-on, are never messaged.
 - Phase 7 (campaign attribution, Campaign analytics page, email and WhatsApp revenue on the dashboard): done. Needs migration 0018. All seven phases are complete.
+
+## Phase 8, order confirmation (cash on delivery)
+WhatsApp quick-reply confirmation with optional WooCommerce write-back. See docs/DEPLOYMENT.md, "Order confirmation for cash on delivery". Data: `confirmation_settings`, `order_confirmations` (migration 0019).
