@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ShieldCheck, BarChart3, Workflow, Calculator, FileBarChart, FileText, Mail, MessageCircle, MessagesSquare, Send, FlaskConical, FolderKanban, Gauge, Layers, LayoutDashboard, LogOut, Megaphone, Menu, Moon, Package, Plug, Radar, Receipt, Scale, Settings, Sparkles, Sun, Target, UserRound, Users, X } from 'lucide-react';
+import { ChevronDown, ShieldCheck, BarChart3, Workflow, Calculator, FileBarChart, FileText, Mail, MessageCircle, MessagesSquare, Send, FlaskConical, FolderKanban, Gauge, Layers, LayoutDashboard, LogOut, Megaphone, Menu, Moon, Package, Plug, Radar, Receipt, Scale, Settings, Sparkles, Sun, Target, UserRound, Users, X } from 'lucide-react';
 import { BRAND } from '@/lib/brand';
 import { initials } from '@/lib/project';
 import { cn } from '@/lib/utils';
@@ -29,6 +29,7 @@ export function Shell({ userName, project, projects = [], children }: Props) {
   const [open, setOpen] = useState(false);
   const [dark, setDark] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ Overview: true });
   const path = usePathname();
   const router = useRouter();
   useEffect(() => { setPending(null); setOpen(false); }, [path]);   // the new page has arrived
@@ -80,11 +81,19 @@ export function Shell({ userName, project, projects = [], children }: Props) {
                 </select>)}
             </div>
             <nav className="space-y-4" aria-label="Project navigation">
-              {GROUPS.map((g) => (
-                <div key={g.label}>
-                  <p className="mb-1 px-3 text-xs font-medium text-charcoal/50">{g.label}</p>
-                  <div className="space-y-0.5">{g.items.map((n) => link(`/p/${project.id}/${n.slug}`, n.title, <n.icon size={16} />))}</div>
-                </div>))}
+              {GROUPS.map((g) => {
+                const here = g.items.some((n) => { const h = `/p/${project.id}/${n.slug}`; return path === h || path.startsWith(h + '/'); });
+                const isOpen = here || openGroups[g.label] === true;
+                return (
+                  <div key={g.label}>
+                    <button type="button" aria-expanded={isOpen} aria-controls={`nav-${g.label}`} disabled={here}
+                      onClick={() => setOpenGroups((o) => ({ ...o, [g.label]: !isOpen }))}
+                      className="mb-1 flex w-full items-center justify-between rounded-md px-3 py-1 text-xs font-medium text-charcoal/60 hover:bg-champagne/30 disabled:cursor-default disabled:hover:bg-transparent">
+                      <span>{g.label}</span>{!here && <ChevronDown size={14} className={cn('transition-transform', isOpen && 'rotate-180')} />}
+                    </button>
+                    <div id={`nav-${g.label}`} className={cn('space-y-0.5', !isOpen && 'hidden')}>{g.items.map((n) => link(`/p/${project.id}/${n.slug}`, n.title, <n.icon size={16} />))}</div>
+                  </div>);
+              })}
             </nav>
             <div className="mt-auto border-t border-champagne pt-3">{link('/projects', 'All projects', <FolderKanban size={15} />)}</div>
           </>

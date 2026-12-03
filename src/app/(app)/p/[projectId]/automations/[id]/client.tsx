@@ -31,6 +31,7 @@ interface Props {
 }
 
 function StepEditor({ step, onChange, emailTemplates, waTemplates, isTx }: { step: Step; onChange: (s: Step) => void; emailTemplates: Props['emailTemplates']; waTemplates: Props['waTemplates']; isTx: boolean }) {
+  const { href } = useProject();
   if (step.type === 'wait') {
     const [n, u] = units(step.minutes);
     return <div className="flex flex-wrap items-center gap-2 text-sm"><span>Wait</span><Input aria-label="Wait amount" type="number" min={1} className="w-24" value={n} onChange={(e) => onChange({ ...step, minutes: Math.max(1, Math.round(Number(e.target.value) || 1)) * MULT[u] })} />
@@ -45,11 +46,12 @@ function StepEditor({ step, onChange, emailTemplates, waTemplates, isTx }: { ste
   if (step.type === 'email') {
     const list = emailTemplates.filter((t) => (step.purpose === 'transactional' ? t.kind === 'transactional' : t.kind === 'promotional') || t.id === step.template_id);
     return <div className="grid gap-2 sm:grid-cols-3 text-sm"><select aria-label="Email template" className={`${SELECT} sm:col-span-2`} value={step.template_id} onChange={(e) => onChange({ ...step, template_id: e.target.value })}><option value="">Choose an email template</option>{list.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
-      <select aria-label="Email type" className={SELECT} value={step.purpose} onChange={(e) => onChange({ ...step, purpose: e.target.value as 'promotional' | 'transactional', template_id: '' })}><option value="promotional">Marketing (needs consent)</option>{isTx && <option value="transactional">Order update</option>}</select></div>;
+      <select aria-label="Email type" className={SELECT} value={step.purpose} onChange={(e) => onChange({ ...step, purpose: e.target.value as 'promotional' | 'transactional', template_id: '' })}><option value="promotional">Marketing (needs consent)</option>{isTx && <option value="transactional">Order update</option>}</select>{list.length === 0 && <p className="sm:col-span-3 rounded-md bg-champagne/30 p-2 text-xs text-charcoal/80">No {step.purpose === 'transactional' ? 'order update' : 'marketing'} email template yet. <Link className="underline" href={href('/email/templates')}>Create one in Email templates</Link>, then come back and pick it here.</p>}</div>;
   }
   const t = waTemplates.find((x) => x.id === step.template_id);
   return <div className="space-y-2 text-sm"><select aria-label="WhatsApp template" className={SELECT} value={step.template_id} onChange={(e) => { const n = waTemplates.find((x) => x.id === e.target.value); onChange({ ...step, template_id: e.target.value, params: Array.from({ length: n?.param_count ?? 0 }, (_, i) => step.params[i] ?? '') }); }}>
     <option value="">Choose an approved template</option>{waTemplates.filter((x) => (x.status === 'APPROVED' && x.supported) || x.id === step.template_id).map((x) => <option key={x.id} value={x.id}>{x.name} ({x.language}, {x.category.toLowerCase()}){x.status === 'APPROVED' ? '' : ' - not approved'}</option>)}</select>
+    {!waTemplates.some((x) => x.status === 'APPROVED' && x.supported) && <p className="rounded-md bg-champagne/30 p-2 text-xs text-charcoal/80">No approved WhatsApp template yet. WhatsApp templates are written in WhatsApp Manager and approved by Meta (usually within hours). Then press Sync templates in <Link className="underline" href={href('/whatsapp/templates')}>WA templates</Link> and it will appear here.</p>}
     {t && t.param_count > 0 && <div className="grid gap-2 sm:grid-cols-2">{Array.from({ length: t.param_count }, (_, i) => <label key={i} className="block text-xs"><span className="mb-1 block text-charcoal/70">Fills {`{{${i + 1}}}`}</span><Input list="auto-vars" maxLength={200} placeholder="{{customer_name}}" value={step.params[i] ?? ''} onChange={(e) => { const p = [...step.params]; p[i] = e.target.value; onChange({ ...step, params: p }); }} /></label>)}</div>}</div>;
 }
 
