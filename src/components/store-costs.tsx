@@ -7,12 +7,12 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Notice } from '@/components/ui/input';
 
-interface Props { userId: string; projectId: string; currency: string; globals: GlobalCost[]; targets: Targets; needsMigration: boolean }
+interface Props { userId: string; projectId: string; currency: string; globals: GlobalCost[]; targets: Targets; needsMigration: boolean; detail?: string }
 interface Draft { key: string; label: string; enabled: boolean; fixed: string; pct: string; pctBasis: PctBasis; allocation: Allocation }
 const toDraft = (g: GlobalCost): Draft => ({ key: g.key, label: g.label, enabled: g.enabled, fixed: g.fixed ? String(g.fixed) : '', pct: g.pct ? String(g.pct) : '', pctBasis: g.pctBasis, allocation: g.allocation });
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
 
-export function StoreCosts({ userId, projectId, currency, globals, targets, needsMigration }: Props) {
+export function StoreCosts({ userId, projectId, currency, globals, targets, needsMigration, detail }: Props) {
   const router = useRouter();
   const [rows, setRows] = useState<Draft[]>(globals.map(toDraft));
   const [t, setT] = useState({ profit: targets.profitPerOrder ? String(targets.profitPerOrder) : '', margin: targets.marginPct ? String(targets.marginPct) : '', low: String(targets.budgetLow), high: String(targets.budgetHigh) });
@@ -52,7 +52,7 @@ export function StoreCosts({ userId, projectId, currency, globals, targets, need
   if (needsMigration) return (
     <Card className="space-y-2">
       <h2 className="font-serif text-lg text-brown">Global Store Cost Settings</h2>
-      <Notice kind="error">This feature needs database migration 0010. Run supabase/migrations/0010_global_costs.sql in the Supabase SQL editor, then reload this page.</Notice>
+      <Notice kind="error">This feature needs database migration 0010. Run supabase/migrations/0010_global_costs.sql in the Supabase SQL editor, then reload this page.{detail && <> The database said: <code>{detail}</code></>}</Notice>
     </Card>
   );
   return (

@@ -49,7 +49,7 @@ export async function loadCore(projectId: string) {
   return { userId, projectId, project, currency: project.currency, timezone: project.timezone, products, error, globals: config.globals, targets: config.targets, needsMigration: config.needsMigration };
 }
 
-export interface StoreConfig { globals: GlobalCost[]; targets: Targets; needsMigration: boolean }
+export interface StoreConfig { globals: GlobalCost[]; targets: Targets; needsMigration: boolean; detail?: string }
 /** Global store costs + profitability targets of a project. Returns defaults (and needsMigration) if migration 0010 has not been run yet. */
 export async function loadStoreConfig(projectId: string): Promise<StoreConfig> {
   const supabase = await createClient();
@@ -57,7 +57,7 @@ export async function loadStoreConfig(projectId: string): Promise<StoreConfig> {
     supabase.from('store_cost_settings').select('cost_key,label,enabled,fixed_amount,pct,pct_basis,allocation').eq('project_id', projectId),
     supabase.from('projects').select('target_profit_per_order,target_margin_pct,budget_multiplier_low,budget_multiplier_high').eq('id', projectId).maybeSingle(),
   ]);
-  if (s.error || t.error) return { globals: GLOBAL_KEYS.map(defaultGlobal), targets: { ...DEFAULT_TARGETS }, needsMigration: true };
+  if (s.error || t.error) { const e = (s.error ?? t.error)!; return { globals: GLOBAL_KEYS.map(defaultGlobal), targets: { ...DEFAULT_TARGETS }, needsMigration: true, detail: `${e.code ?? 'error'}: ${e.message}` }; }
   const saved = new Map(((s.data ?? []) as SettingRow[]).map((r) => [r.cost_key, settingToGlobal(r)]));
   const globals = [...GLOBAL_KEYS.map((k) => saved.get(k) ?? defaultGlobal(k)), ...[...saved.values()].filter((g) => !GLOBAL_KEYS.includes(g.key))];
   const d = t.data as { target_profit_per_order: number; target_margin_pct: number | null; budget_multiplier_low: number; budget_multiplier_high: number } | null;

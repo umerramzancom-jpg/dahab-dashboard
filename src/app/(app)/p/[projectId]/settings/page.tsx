@@ -16,7 +16,7 @@ export default async function ProjectSettings({ params }: { params: Promise<{ pr
     <div className="mx-auto max-w-3xl space-y-4">
       <h1 className="font-serif text-2xl text-brown">Project settings</h1>
       <Card><ProjectForm mode="edit" userId={userId} project={project} logoUrl={project.logo_path ? logos[project.logo_path] ?? null : null} /></Card>
-      <StoreCosts userId={userId} projectId={projectId} currency={project.currency} globals={cfg.globals} targets={cfg.targets} needsMigration={cfg.needsMigration} />
+      <StoreCosts userId={userId} projectId={projectId} currency={project.currency} globals={cfg.globals} targets={cfg.targets} needsMigration={cfg.needsMigration} detail={cfg.detail} />
       <SampleData />
       <DangerZone />
     </div>
