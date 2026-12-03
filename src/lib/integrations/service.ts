@@ -44,7 +44,12 @@ export function createIntegrationService(deps: ServiceDeps) {
   async function projectOf(userId: string, projectId: string) {
     const { data, error } = await admin.from('projects').select('id,user_id,currency,timezone').eq('id', projectId).eq('user_id', userId).maybeSingle();
     if (error) throw new ServiceError('server_error', `Could not read the project (${error.code ?? 'error'}: ${error.message}). Check that migrations 0007 and 0008 were run and that the server's service-role key belongs to this same Supabase project.`, 500);
-    if (!data) throw new ServiceError('not_found', 'Project not found', 404);
+    if (!data) {
+      // Diagnose without leaking anything: does the admin client see ANY project? If not, it is not bypassing Row Level Security (wrong key type).
+      const { count } = await admin.from('projects').select('id', { count: 'exact', head: true });
+      if (!count) throw new ServiceError('server_error', 'Project not found. The server cannot see any projects, which means its service-role key is not the real service_role secret of this Supabase project (a publishable or anon key will not work). Fix the key in the server environment and redeploy.', 500);
+      throw new ServiceError('not_found', 'Project not found for the account you are signed in with. Sign out, sign in again, and open the project from the Projects list.', 404);
+    }
     return data as { id: string; user_id: string; currency: string; timezone: string };
   }
   async function integrationOf(userId: string, id: string): Promise<IntegrationRow & { project_id: string }> {
