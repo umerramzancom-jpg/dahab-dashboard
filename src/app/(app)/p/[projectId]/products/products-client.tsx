@@ -19,11 +19,13 @@ import { CostEditor } from '@/components/cost-editor';
 import { useProject } from '@/components/project-context';
 import { Package } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
+import { useConfirm } from '@/components/confirm';
 
 type V = z.infer<typeof productSchema>;
 interface Props { userId: string; currency: string; products: ProductWithCosts[]; error: string | null }
 
 export function ProductsClient({ userId, currency, products, error }: Props) {
+  const ask = useConfirm();
   const [editing, setEditing] = useState<ProductWithCosts | 'new' | null>(null);
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<'all' | 'active' | 'inactive'>('all');
@@ -35,7 +37,7 @@ export function ProductsClient({ userId, currency, products, error }: Props) {
       `${p.name} ${p.sku ?? ''} ${p.category ?? ''}`.toLowerCase().includes(q.toLowerCase())), [products, q, status]);
 
   const remove = async (p: ProductWithCosts) => {
-    if (!confirm(`Delete "${p.name}" and its saved costs? Campaigns and orders that reference it will keep their data but lose the link.`)) return;
+    if (!(await ask(`Delete "${p.name}" and its saved costs? Campaigns and orders that reference it will keep their data but lose the link.`))) return;
     const { error } = await createClient().from('products').delete().eq('id', p.id);
     if (error) return setMsg(error.message);
     setMsg(null); router.refresh();

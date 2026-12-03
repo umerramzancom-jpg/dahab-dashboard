@@ -12,6 +12,7 @@ import { useToast } from '@/components/toast';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Notice } from '@/components/ui/input';
+import { useConfirm } from '@/components/confirm';
 
 async function post<T>(body: unknown): Promise<T> {
   const r = await fetch('/api/automations', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -56,6 +57,7 @@ function StepEditor({ step, onChange, emailTemplates, waTemplates, isTx }: { ste
 }
 
 export function EditorClient({ projectId, workflow: w, runs, emailTemplates, waTemplates, segments }: Props) {
+  const ask = useConfirm();
   const router = useRouter(), toast = useToast(), { href } = useProject();
   const [name, setName] = useState(w.name), [trigger, setTrigger] = useState<string>(w.trigger), [tv, setTv] = useState<string | null>(w.trigger_value), [cap, setCap] = useState(w.cap_days), [steps, setSteps] = useState<Step[]>(w.steps);
   const [err, setErr] = useState<string | null>(null), [warn, setWarn] = useState<string[]>([]), [open, setOpen] = useState<string | null>(null);
@@ -65,7 +67,7 @@ export function EditorClient({ projectId, workflow: w, runs, emailTemplates, waT
   const [save, saving] = usePending(run(async () => { await post({ action: 'save', ...body }); toast.success('Saved.'); router.refresh(); }));
   const setStatus = (status: string) => async () => { await post({ action: 'save', ...body }); const r = await post<{ warnings: string[] }>({ action: 'status', id: w.id, status }); setWarn(r.warnings); toast.success(status === 'active' ? 'Automation is on.' : status === 'paused' ? 'Automation paused.' : 'Moved back to draft.'); router.refresh(); };
   const [turnOn, turningOn] = usePending(run(setStatus('active'))), [pause, pausing] = usePending(run(setStatus('paused'))), [draft, drafting] = usePending(run(setStatus('draft')));
-  const [remove, removing] = usePending(run(async () => { if (!window.confirm('Delete this automation and its history?')) return; await post({ action: 'delete', id: w.id }); router.push(href('/automations')); }));
+  const [remove, removing] = usePending(run(async () => { if (!(await ask('Delete this automation and its history?'))) return; await post({ action: 'delete', id: w.id }); router.push(href('/automations')); }));
   const [act, acting] = usePending(async (a: 'retry' | 'stop', runId: string) => { setErr(null); try { await post({ action: a, runId }); toast.success(a === 'retry' ? 'Run queued again.' : 'Run stopped.'); router.refresh(); } catch (e) { setErr((e as Error).message); } });
   const set = (i: number, s: Step) => setSteps((a) => a.map((x, j) => (j === i ? s : x)));
   const move = (i: number, d: -1 | 1) => setSteps((a) => { const n = [...a], j = i + d; if (j < 0 || j >= n.length) return a; [n[i], n[j]] = [n[j], n[i]]; return n; });

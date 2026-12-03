@@ -8,6 +8,7 @@ import { useToast } from '@/components/toast';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Notice } from '@/components/ui/input';
+import { useConfirm } from '@/components/confirm';
 
 async function post<T>(body: unknown): Promise<T> {
   const r = await fetch('/api/whatsapp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -22,6 +23,7 @@ const Copyable = ({ text, label }: { text: string; label: string }) => { const t
     <Button variant="outline" className="h-auto" aria-label={label} onClick={() => navigator.clipboard.writeText(text).then(() => toast.success('Copied.'), () => toast.error('Copy failed.'))}><Copy size={15} /></Button></div>); };
 
 export function SettingsClient({ projectId, conn, needsMigration, error }: { projectId: string; conn: WaConnView | null; needsMigration: boolean; error: string | null }) {
+  const ask = useConfirm();
   const router = useRouter(), toast = useToast();
   const [err, setErr] = useState<string | null>(null), [verifyToken, setVerifyToken] = useState<string | null>(null);
   const [waba, setWaba] = useState(conn?.waba_id ?? ''), [phoneId, setPhoneId] = useState(conn?.phone_number_id ?? ''), [token, setToken] = useState(''), [secret, setSecret] = useState('');
@@ -30,7 +32,7 @@ export function SettingsClient({ projectId, conn, needsMigration, error }: { pro
   const [save, saving] = usePending(async () => { await run(async () => { const r = await post<{ verifyToken: string | null }>({ action: 'connect', projectId, wabaId: waba, phoneNumberId: phoneId, accessToken: token, appSecret: secret }); setToken(''); setSecret(''); if (r.verifyToken) setVerifyToken(r.verifyToken); }, 'WhatsApp settings saved and checked.'); });
   const [rotate, rotating] = usePending(async () => { await run(async () => { const r = await post<{ verifyToken: string }>({ action: 'verify_token', projectId }); setVerifyToken(r.verifyToken); }, 'New verify token created. Paste it into Meta.'); });
   const [optin, savingOptin] = usePending(async () => { await run(() => post({ action: 'tx_optin', projectId, value: !conn?.tx_optin_confirmed }), 'Saved.'); });
-  const [disconnect, disconnecting] = usePending(async () => { if (!confirm('Disconnect WhatsApp? Nothing will be sent until you connect again. Message history is kept.')) return; await run(() => post({ action: 'disconnect', projectId }), 'WhatsApp disconnected.'); });
+  const [disconnect, disconnecting] = usePending(async () => { if (!(await ask('Disconnect WhatsApp? Nothing will be sent until you connect again. Message history is kept.'))) return; await run(() => post({ action: 'disconnect', projectId }), 'WhatsApp disconnected.'); });
   const hook = conn ? `${origin}/api/webhooks/whatsapp/${conn.id}` : '';
 
   return (

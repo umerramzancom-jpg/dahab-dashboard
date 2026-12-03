@@ -18,6 +18,7 @@ import { Card } from '@/components/ui/card';
 import { Field, Input, Notice } from '@/components/ui/input';
 import { useProject } from '@/components/project-context';
 import { Result } from '@/components/toast';
+import { useConfirm } from '@/components/confirm';
 
 interface Snapshot { id: string; title: string; kind: string; created_at: string; snapshot: unknown }
 interface Props { currency: string; campaigns: Campaign[]; adSets: AdSet[]; ads: Ad[]; metrics: MetricRow[]; orders: Order[]; products: ProductWithCosts[]; snapshots: Snapshot[] }
@@ -26,6 +27,7 @@ type Range = { from: string; to: string };
 const slug = (s: string) => s.replace(/[^a-z0-9]+/gi, '-').toLowerCase().replace(/^-|-$/g, '') || 'campaign';
 
 export function ReportsSection({ currency, campaigns, adSets, ads, metrics, orders, products, snapshots }: Props) {
+  const ask = useConfirm();
   const router = useRouter();
   const { project, href } = useProject();
   const tz = project.timezone;
@@ -77,7 +79,7 @@ export function ReportsSection({ currency, campaigns, adSets, ads, metrics, orde
     compareRows.map((r) => [r.name, a!.from, a!.to, r.A.spend, r.A.revenue, r.A.profit, r.A.roas, b!.from, b!.to, r.B.spend, r.B.revenue, r.B.profit, r.B.roas, r.A.profit - r.B.profit]));
 
   const delSnap = async (s: Snapshot) => {
-    if (!confirm(`Delete the snapshot "${s.title}"?`)) return;
+    if (!(await ask(`Delete the snapshot "${s.title}"?`))) return;
     const { error } = await createClient().from('saved_reports').delete().eq('id', s.id);
     if (error) return setMsg({ kind: 'error', text: error.message });
     router.refresh();

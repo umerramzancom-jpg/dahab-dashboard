@@ -19,12 +19,14 @@ import { Field, Input, Notice } from '@/components/ui/input';
 import { useProject } from '@/components/project-context';
 import { Megaphone } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
+import { useConfirm } from '@/components/confirm';
 
 type V = z.infer<typeof campaignSchema>;
 interface Props { userId: string; currency: string; products: ProductWithCosts[]; campaigns: Campaign[]; adSets: AdSet[]; ads: Ad[]; metrics: MetricRow[]; error: string | null }
 const sel = 'h-10 w-full rounded-md border border-champagne bg-cream px-3 text-sm';
 
 export function CampaignsClient({ userId, currency, products, campaigns, adSets, ads, metrics, error }: Props) {
+  const ask = useConfirm();
   const router = useRouter();
   const { href } = useProject();
   const [editing, setEditing] = useState<Campaign | 'new' | null>(null);
@@ -38,7 +40,7 @@ export function CampaignsClient({ userId, currency, products, campaigns, adSets,
   })), [campaigns, adSets, ads, metrics]);
 
   const remove = async (c: Campaign) => {
-    if (!confirm(`Delete "${c.name}" with all its ad sets, ads and performance rows? This cannot be undone.`)) return;
+    if (!(await ask(`Delete "${c.name}" with all its ad sets, ads and performance rows? This cannot be undone.`))) return;
     const { error } = await createClient().from('campaigns').delete().eq('id', c.id);
     if (error) return setMsg(error.message);
     setMsg(null); router.refresh();

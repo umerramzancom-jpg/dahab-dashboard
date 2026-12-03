@@ -16,12 +16,14 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input, Notice } from '@/components/ui/input';
+import { useConfirm } from '@/components/confirm';
 
 interface Draft { id: string | null; name: string; kind: 'transactional' | 'promotional'; event: string | null; subject: string; body: string; button_text: string; button_url: string }
 const blank = (kind: Draft['kind'], event: string | null = null): Draft => ({ id: null, name: '', kind, event, subject: '', body: '', button_text: '', button_url: '' });
 const area = 'w-full rounded-md border border-champagne bg-cream px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-dusty';
 
 export function TemplatesClient({ userId, projectId, storeName, postal, connected, templates, needsMigration, error }: { userId: string; projectId: string; storeName: string; postal: string | null; connected: boolean; templates: TemplateRow[]; needsMigration: boolean; error: string | null }) {
+  const ask = useConfirm();
   const router = useRouter(), toast = useToast(), { href } = useProject();
   const [edit, setEdit] = useState<Draft | null>(null), [err, setErr] = useState<string | null>(null), [testTo, setTestTo] = useState('');
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -52,7 +54,7 @@ export function TemplatesClient({ userId, projectId, storeName, postal, connecte
     const { error: e } = await supabase.from('email_templates').update({ enabled: on }).eq('id', t.id);
     if (e) setErr(e.message); else { toast.success(on ? `"${t.name}" is on. It will be sent for new orders.` : `"${t.name}" is off.`); router.refresh(); }
   };
-  const remove = async (t: TemplateRow) => { if (!confirm(`Delete "${t.name}"?`)) return; const { error: e } = await supabase.from('email_templates').delete().eq('id', t.id); if (e) setErr(e.message); else { toast.success('Template deleted.'); router.refresh(); } };
+  const remove = async (t: TemplateRow) => { if (!(await ask(`Delete "${t.name}"?`))) return; const { error: e } = await supabase.from('email_templates').delete().eq('id', t.id); if (e) setErr(e.message); else { toast.success('Template deleted.'); router.refresh(); } };
   const useIn = async (t: TemplateRow) => {
     const { data, error: e } = await supabase.from('email_campaigns').insert({ user_id: userId, project_id: projectId, name: `${t.name} campaign`, template_id: t.id, subject: t.subject, body: t.body, button_text: t.button_text, button_url: t.button_url }).select('id').single();
     if (e || !data) setErr(e?.message ?? 'Could not create the campaign'); else router.push(href(`/email/campaigns/${data.id}`));

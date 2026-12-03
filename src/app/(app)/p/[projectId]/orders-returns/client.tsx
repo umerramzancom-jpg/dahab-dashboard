@@ -21,6 +21,7 @@ import { useProject } from '@/components/project-context';
 import { Result } from '@/components/toast';
 import { Receipt } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
+import { useConfirm } from '@/components/confirm';
 
 const nn = z.string().refine((v) => v.trim() === '' || (Number.isFinite(Number(v)) && Number(v) >= 0), '0 or more');
 const itemS = z.object({ productId: z.string(), name: z.string().trim().min(1, 'Name required'), qty: z.string().regex(/^[1-9]\d*$/, 'Whole number, 1+'), price: nn, cost: nn });
@@ -49,6 +50,7 @@ const toForm = (o: Order): V => ({
 
 interface Props { currency: string; products: ProductWithCosts[]; campaigns: { id: string; name: string }[]; orders: Order[]; error: string | null }
 export function OrdersClient({ currency, products, campaigns, orders, error }: Props) {
+  const ask = useConfirm();
   const router = useRouter();
   const [editing, setEditing] = useState<Order | 'new' | null>(null);
   const [importing, setImporting] = useState(false);
@@ -67,7 +69,7 @@ export function OrdersClient({ currency, products, campaigns, orders, error }: P
       o.items.reduce((s, i) => s + i.quantity * i.unit_cost, 0)]));
 
   const remove = async (o: Order) => {
-    if (!confirm(`Delete order ${o.order_ref}? This cannot be undone.`)) return;
+    if (!(await ask(`Delete order ${o.order_ref}? This cannot be undone.`))) return;
     const { error } = await createClient().from('orders').delete().eq('id', o.id);
     if (error) return setMsg(error.message);
     setMsg(null); router.refresh();

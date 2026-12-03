@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field, Input, Notice } from '@/components/ui/input';
 import { Result } from '@/components/toast';
+import { useConfirm } from '@/components/confirm';
 
 type AnySync = SyncResult | MetaSyncResult;
 interface Props { projectId: string; currency: string; timezone: string; ready: boolean; missing: string[]; cronConfigured: boolean; metaConfigured: boolean; metaSession?: string; metaError?: string; integrations: IntegrationView[]; runs: RunView[]; error: string | null }
@@ -80,6 +81,7 @@ function StatusBadge({ s }: { s: IntegrationView['status'] }) {
 }
 
 function IntegrationCard({ projectId, i, runs, timezone, currency }: { projectId: string; i: IntegrationView; runs: RunView[]; timezone: string; currency: string }) {
+  const ask = useConfirm();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -94,7 +96,7 @@ function IntegrationCard({ projectId, i, runs, timezone, currency }: { projectId
   const metaPaused = meta && ['campaigns', 'insights'].includes(i.sync_state?.phase ?? '');
 
   const run = async (mode: 'incremental' | 'full') => {
-    if (mode === 'full' && !confirm(meta ? `Run a full resync? It re-reads the last ${mcfg?.days_back} days of campaign results from Meta. Refunds, cancellations and RTO counts you entered stay as they are.` : 'Run a full resync? It re-reads the whole catalogue and your order history from the store. Costs you entered stay as they are.')) return;
+    if (mode === 'full' && !(await ask(meta ? `Run a full resync? It re-reads the last ${mcfg?.days_back} days of campaign results from Meta. Refunds, cancellations and RTO counts you entered stay as they are.` : 'Run a full resync? It re-reads the whole catalogue and your order history from the store. Costs you entered stay as they are.'))) return;
     setBusy(true); setMsg(null); setProgress('Starting…');
     try {
       const r = await syncLoop(i.id, mode, setProgress);
@@ -103,7 +105,7 @@ function IntegrationCard({ projectId, i, runs, timezone, currency }: { projectId
     setProgress(null); setBusy(false); router.refresh();
   };
   const disconnect = async () => {
-    if (!confirm(`Disconnect ${i.display_name}? Syncing stops and ${meta ? 'the stored Meta sign-in is' : 'the stored API keys are'} deleted. Everything already imported stays in this project.`)) return;
+    if (!(await ask(`Disconnect ${i.display_name}? Syncing stops and ${meta ? 'the stored Meta sign-in is' : 'the stored API keys are'} deleted. Everything already imported stays in this project.`))) return;
     setBusy(true); setMsg(null);
     try { await api(`/api/integrations/${i.id}/disconnect`, {}); setOpen(null); } catch (e) { setMsg({ kind: 'error', text: (e as Error).message }); }
     setBusy(false); router.refresh();

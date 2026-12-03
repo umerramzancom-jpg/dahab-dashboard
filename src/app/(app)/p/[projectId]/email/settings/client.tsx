@@ -8,6 +8,7 @@ import { useToast } from '@/components/toast';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Notice } from '@/components/ui/input';
+import { useConfirm } from '@/components/confirm';
 
 async function post<T>(body: unknown): Promise<T> {
   const r = await fetch('/api/email', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -19,6 +20,7 @@ const L = ({ label, children, hint }: { label: string; children: React.ReactNode
 const STATUS: Record<string, string> = { connected: 'Connected', needs_attention: 'Needs attention', needs_setup: 'Not connected' };
 
 export function SettingsClient({ projectId, projectName, conn, suppressed, needsMigration, error }: { projectId: string; projectName: string; conn: ConnView | null; suppressed: number; needsMigration: boolean; error: string | null }) {
+  const ask = useConfirm();
   const router = useRouter(), toast = useToast();
   const [err, setErr] = useState<string | null>(null);
   const [apiKey, setApiKey] = useState(''), [fromEmail, setFromEmail] = useState(conn?.from_email ?? ''), [fromName, setFromName] = useState(conn?.from_name ?? projectName), [replyTo, setReplyTo] = useState(conn?.reply_to ?? ''), [postal, setPostal] = useState(conn?.postal_address ?? '');
@@ -28,7 +30,7 @@ export function SettingsClient({ projectId, projectName, conn, suppressed, needs
   const [save, saving] = usePending(async () => { await run(async () => { await post({ action: 'connect', projectId, apiKey, fromEmail, fromName, replyTo, postalAddress: postal }); setApiKey(''); }, 'Email settings saved and checked.'); });
   const [saveSecret, savingSecret] = usePending(async () => { await run(async () => { await post({ action: 'webhook_secret', projectId, secret }); setSecret(''); }, 'Signing secret saved.'); });
   const [test, testing] = usePending(async () => { await run(() => post({ action: 'test', projectId, to: testTo, subject: 'Test email from {{store_name}}', body: 'Hello {{customer_name}},\n\nIf you can read this, your email setup works.', promotional: false }), 'Test email sent. Check the inbox (and spam).'); });
-  const [disconnect, disconnecting] = usePending(async () => { if (!confirm('Disconnect email? Nothing will be sent until you connect again.')) return; await run(() => post({ action: 'disconnect', projectId }), 'Email disconnected.'); });
+  const [disconnect, disconnecting] = usePending(async () => { if (!(await ask('Disconnect email? Nothing will be sent until you connect again.'))) return; await run(() => post({ action: 'disconnect', projectId }), 'Email disconnected.'); });
   const hook = conn ? `${origin}/api/webhooks/resend/${conn.id}` : '';
 
   return (

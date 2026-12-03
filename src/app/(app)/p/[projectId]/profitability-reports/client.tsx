@@ -88,7 +88,7 @@ export function ProfitClient({ userId, currency, campaigns, adSets, ads, metrics
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card><table className="w-full text-sm"><tbody>
+        <Card className="overflow-x-auto"><table className="w-full min-w-[420px] text-sm"><tbody>
           {line('Gross revenue (successful sales)', p.gross, { bold: true, note: 'Items × price on delivered + collected orders only' })}
           {line('Discounts', p.discounts, { sign: '−' })}
           {line('Refunds', p.refunds, { sign: '−', note: 'Only on counted sales, to avoid double counting returns' })}

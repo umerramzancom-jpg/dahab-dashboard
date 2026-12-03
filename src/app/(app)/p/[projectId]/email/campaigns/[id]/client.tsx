@@ -14,6 +14,7 @@ import { EmailPreview, VariableChips } from '@/components/email-preview';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Notice } from '@/components/ui/input';
+import { useConfirm } from '@/components/confirm';
 
 const STATUS: Record<string, string> = { draft: 'Draft', scheduled: 'Scheduled', sending: 'Sending', sent: 'Sent', cancelled: 'Cancelled', failed: 'Failed' };
 const REASON: Record<string, string> = { no_consent: 'have not agreed to marketing email', no_email: 'have no email address', suppressed: 'bounced earlier or complained', consent_withdrawn: 'withdrew consent before their email was sent', unknown_customer: 'not found', campaign_cancelled: 'cancelled before sending' };
@@ -29,6 +30,7 @@ const toLocalInput = (iso: string | null) => { if (!iso) return ''; const d = ne
 
 interface Props { projectId: string; storeName: string; campaign: CampaignRow; stats: Stats | null; skipReasons: Record<string, number>; connected: boolean; postal: string | null; templates: TemplateRow[]; audiences: AudienceOption[] }
 export function CampaignClient({ projectId, storeName, campaign: c, stats: initialStats, skipReasons, connected, postal, templates, audiences }: Props) {
+  const ask = useConfirm();
   const router = useRouter(), toast = useToast(), { href } = useProject();
   const editable = c.status === 'draft' || c.status === 'scheduled';
   const [err, setErr] = useState<string | null>(null), [stats, setStats] = useState<Stats | null>(initialStats), [status, setStatus] = useState(c.status), [remaining, setRemaining] = useState<number | null>(null);
@@ -62,12 +64,12 @@ export function CampaignClient({ projectId, storeName, campaign: c, stats: initi
   const [send, sending] = usePending(guard(async () => {
     if (!connected) throw new Error('Connect your email provider first (Email settings).');
     if (!aud || aud.eligible === 0) throw new Error('Nobody in this audience has agreed to marketing email, so there is nobody to send to.');
-    if (!confirm(`Send "${f.subject}" to ${aud.eligible} ${aud.eligible === 1 ? 'person' : 'people'} now? This cannot be undone.`)) return;
+    if (!(await ask(`Send "${f.subject}" to ${aud.eligible} ${aud.eligible === 1 ? 'person' : 'people'} now? This cannot be undone.`))) return;
     await persist(); const r = await drive(true);
     toast.success(r.status === 'sent' ? 'Campaign sent.' : 'Sending started. You can leave this page; remaining emails go out in the background.');
   }));
   const [resume, resuming] = usePending(guard(async () => { await drive(false); }));
-  const [cancel, cancelling] = usePending(guard(async () => { if (!confirm('Cancel this campaign? Emails not sent yet will not be sent.')) return; await post({ action: 'cancel', campaignId: c.id }); toast.success('Campaign cancelled.'); router.refresh(); }));
+  const [cancel, cancelling] = usePending(guard(async () => { if (!(await ask('Cancel this campaign? Emails not sent yet will not be sent.'))) return; await post({ action: 'cancel', campaignId: c.id }); toast.success('Campaign cancelled.'); router.refresh(); }));
   useEffect(() => { setStatus(c.status); setStats(initialStats); }, [c.status, initialStats]);
 
   const sent = stats?.sent ?? 0;

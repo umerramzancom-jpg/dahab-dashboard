@@ -7,14 +7,16 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Notice } from '@/components/ui/input';
 import { Result } from '@/components/toast';
+import { useConfirm } from '@/components/confirm';
 
 export function SampleData() {
+  const ask = useConfirm();
   const router = useRouter();
   const { project } = useProject();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const run = async (kind: 'load' | 'delete') => {
-    if (kind === 'delete' && !confirm('Delete all sample data in THIS project (records marked [SAMPLE] / SAMPLE-)? Your own data is not touched, but anything you attached to sample records (for example a real order tagged to the sample campaign) will lose that link.')) return;
+    if (kind === 'delete' && !(await ask('Delete all sample data in THIS project (records marked [SAMPLE] / SAMPLE-)? Your own data is not touched, but anything you attached to sample records (for example a real order tagged to the sample campaign) will lose that link.'))) return;
     setBusy(true); setMsg(null);
     const { data, error } = await createClient().rpc(kind === 'load' ? 'seed_sample_data' : 'delete_sample_data', { p_project_id: project.id });
     setBusy(false);

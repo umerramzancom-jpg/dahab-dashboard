@@ -162,8 +162,8 @@ function Editor({ product, userId, currency, globals, targets, needsMigration }:
           <>
             {lines.length === 0 && <Notice kind="error">No costs entered yet, so contribution equals the full price. Enter your costs for a meaningful result.</Notice>}
             {!ue.viable && lines.length > 0 && <Notice kind="error">Contribution before advertising is zero or negative. This product is not viable for paid acquisition under the current cost structure.</Notice>}
-            <Card>
-              <table className="w-full text-sm">
+            <Card className="overflow-x-auto">
+              <table className="w-full min-w-[360px] text-sm">
                 <tbody>
                   <Row l="Selling price" v={fmt(price, currency)} />
                   <Row l="Discount" v={`− ${fmt(discAmount ?? 0, currency)}`} />

@@ -23,6 +23,7 @@ import { useProject } from '@/components/project-context';
 import { Result } from '@/components/toast';
 import { Target } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
+import { useConfirm } from '@/components/confirm';
 
 type V = z.infer<typeof metricSchema>;
 interface Props { userId: string; currency: string; products: ProductWithCosts[]; campaigns: Campaign[]; adSets: AdSet[]; ads: Ad[]; metrics: MetricRow[]; error: string | null }
@@ -32,6 +33,7 @@ const LEVEL = { ad: 'Ad', adset: 'Ad set', campaign: 'Campaign' } as const;
 const kpiOf = (r: MetricRow) => adKpis({ spend: r.spend, impressions: r.impressions, reach: r.reach, clicks: r.link_clicks, lpv: r.landing_page_views, purchases: r.purchases, value: r.attributed_value });
 
 export function PerformanceClient({ userId, currency, products, campaigns, adSets, ads, metrics, error }: Props) {
+  const ask = useConfirm();
   const router = useRouter();
   const { project, href } = useProject();
   const today = () => localISO(new Date(), project.timezone); // the project's calendar date
@@ -84,7 +86,7 @@ export function PerformanceClient({ userId, currency, products, campaigns, adSet
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const del = async (r: MetricRow) => {
-    if (!confirm(`Delete the ${r.metric_date} row?`)) return;
+    if (!(await ask(`Delete the ${r.metric_date} row?`))) return;
     const { error } = await createClient().from('daily_ad_metrics').delete().eq('id', r.id);
     if (error) return setMsg({ kind: 'error', text: error.message });
     router.refresh();

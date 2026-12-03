@@ -15,6 +15,7 @@ import { WA_SKIP } from '@/components/wa-conversation';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Notice } from '@/components/ui/input';
+import { useConfirm } from '@/components/confirm';
 
 const STATUS: Record<string, string> = { draft: 'Draft', scheduled: 'Scheduled', sending: 'Sending', sent: 'Sent', cancelled: 'Cancelled', failed: 'Failed' };
 const pct = (n: number, d: number) => (d > 0 ? fmtPct((n / d) * 100) : '–');
@@ -29,6 +30,7 @@ const usable = (t: WaTemplateRow) => t.status === 'APPROVED' && t.supported && t
 
 interface Props { projectId: string; storeName: string; campaign: WaCampaignRow; stats: WaStats | null; skipReasons: Record<string, number>; connected: boolean; templates: WaTemplateRow[]; audiences: WaAudienceOption[] }
 export function CampaignClient({ projectId, storeName, campaign: c, stats, skipReasons, connected, templates, audiences }: Props) {
+  const ask = useConfirm();
   const router = useRouter(), toast = useToast(), { href } = useProject();
   const editable = c.status === 'draft' || c.status === 'scheduled';
   const [err, setErr] = useState<string | null>(null), [status, setStatus] = useState(c.status), [remaining, setRemaining] = useState<number | null>(null);
@@ -56,12 +58,12 @@ export function CampaignClient({ projectId, storeName, campaign: c, stats, skipR
   const [send, sending] = usePending(guard(async () => {
     if (!connected) throw new Error('Connect WhatsApp first (WhatsApp settings).');
     if (!aud || aud.eligible === 0) throw new Error('Nobody in this audience has agreed to WhatsApp marketing, so there is nobody to send to.');
-    if (!confirm(`Send "${tpl?.name}" to ${aud.eligible} ${aud.eligible === 1 ? 'person' : 'people'} now? This cannot be undone.`)) return;
+    if (!(await ask(`Send "${tpl?.name}" to ${aud.eligible} ${aud.eligible === 1 ? 'person' : 'people'} now? This cannot be undone.`))) return;
     await persist(); const r = await drive(true);
     toast.success(r.status === 'sent' ? 'Campaign sent.' : 'Sending started. You can leave this page; the rest goes out in the background.');
   }));
   const [resume, resuming] = usePending(guard(async () => { await drive(false); }));
-  const [cancel, cancelling] = usePending(guard(async () => { if (!confirm('Cancel this campaign? Messages not sent yet will not be sent.')) return; await post({ action: 'cancel', campaignId: c.id }); toast.success('Campaign cancelled.'); router.refresh(); }));
+  const [cancel, cancelling] = usePending(guard(async () => { if (!(await ask('Cancel this campaign? Messages not sent yet will not be sent.'))) return; await post({ action: 'cancel', campaignId: c.id }); toast.success('Campaign cancelled.'); router.refresh(); }));
   useEffect(() => { setStatus(c.status); }, [c.status]);
   const sent = stats?.sent ?? 0;
   return (

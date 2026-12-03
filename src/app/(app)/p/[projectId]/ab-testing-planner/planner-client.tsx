@@ -13,12 +13,14 @@ import { Field, Input, Notice } from '@/components/ui/input';
 import { Metric } from '@/components/metric';
 import { useProject } from '@/components/project-context';
 import { Result } from '@/components/toast';
+import { useConfirm } from '@/components/confirm';
 
 interface Props { userId: string; currency: string; campaigns: Campaign[]; adSets: AdSet[]; ads: Ad[]; initialCampaignId: string; error: string | null }
 const sel = 'h-10 w-full rounded-md border border-champagne bg-cream px-2 text-sm';
 const isUrl = (v: string) => v === '' || /^https?:\/\/\S+$/.test(v);
 
 export function PlannerClient({ userId, currency, campaigns, adSets, ads, initialCampaignId, error }: Props) {
+  const ask = useConfirm();
   const router = useRouter();
   const { href } = useProject();
   const [cid, setCid] = useState(campaigns.some((c) => c.id === initialCampaignId) ? initialCampaignId : campaigns[0]?.id ?? '');
@@ -38,7 +40,7 @@ export function PlannerClient({ userId, currency, campaigns, adSets, ads, initia
     if (!Number.isInteger(n) || n! < 1 || n! > 30 || !Number.isInteger(m) || m! < 1 || m! > 20) return setMsg({ kind: 'error', text: 'Ad sets must be 1–30 and ads per ad set 1–20 (whole numbers).' });
     if (b !== null && b < 0) return setMsg({ kind: 'error', text: 'Budget must be 0 or more.' });
     if (!isUrl(gen.url.trim())) return setMsg({ kind: 'error', text: 'Landing page URL must start with http:// or https://' });
-    if (sets.length > 0 && !confirm(`This campaign already has ${sets.length} ad sets. Add ${n} more?`)) return;
+    if (sets.length > 0 && !(await ask(`This campaign already has ${sets.length} ad sets. Add ${n} more?`))) return;
     setBusy(true); setMsg(null);
     const supabase = createClient();
     const start = sets.length;
@@ -98,6 +100,7 @@ export function PlannerClient({ userId, currency, campaigns, adSets, ads, initia
 }
 
 function AdSetCard({ s, ads, userId, onChange }: { s: AdSet; ads: Ad[]; userId: string; onChange: () => void }) {
+  const ask = useConfirm();
   const [f, setF] = useState({ name: s.name, hyp: s.audience_hypothesis ?? '', type: s.targeting_type ?? '', desc: s.audience_description ?? '', budget: s.daily_budget === null ? '' : String(s.daily_budget), start: s.start_date ?? '', end: s.end_date ?? '', status: s.status });
   const [err, setErr] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -112,7 +115,7 @@ function AdSetCard({ s, ads, userId, onChange }: { s: AdSet; ads: Ad[]; userId: 
     setErr(null); setSaved(true); onChange();
   };
   const del = async () => {
-    if (!confirm(`Delete "${s.name}", its ads and their performance rows?`)) return;
+    if (!(await ask(`Delete "${s.name}", its ads and their performance rows?`))) return;
     const { error } = await createClient().from('ad_sets').delete().eq('id', s.id);
     if (error) return setErr(error.message);
     onChange();
@@ -147,6 +150,7 @@ function AdSetCard({ s, ads, userId, onChange }: { s: AdSet; ads: Ad[]; userId: 
 }
 
 function AdBox({ a, onChange }: { a: Ad; onChange: () => void }) {
+  const ask = useConfirm();
   const [f, setF] = useState({ name: a.name, type: a.creative_type ?? '', angle: a.creative_angle ?? '', text: a.primary_text ?? '', head: a.headline ?? '', url: a.destination_url ?? '', status: a.status });
   const [err, setErr] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -159,7 +163,7 @@ function AdBox({ a, onChange }: { a: Ad; onChange: () => void }) {
     setErr(null); setSaved(true); onChange();
   };
   const del = async () => {
-    if (!confirm(`Delete "${a.name}" and its performance rows?`)) return;
+    if (!(await ask(`Delete "${a.name}" and its performance rows?`))) return;
     const { error } = await createClient().from('ads').delete().eq('id', a.id);
     if (error) return setErr(error.message);
     onChange();
