@@ -103,10 +103,12 @@ Work through `docs/TESTING.md` (manual section) on the live URL, including a pho
 
 ## Integrations setup (WooCommerce) — required for the Integrations page
 
-1. Run migrations **0007** then **0008** in the Supabase SQL editor (or re-run `supabase/all-in-one.sql` on a fresh project). Without 0007 you get "Could not find the table public.projects".
+1. Run migrations **0007**, **0008** then **0009** in the Supabase SQL editor (or re-run `supabase/all-in-one.sql` on a fresh project). Without 0007 you get "Could not find the table public.projects".
 2. Generate an encryption key: `openssl rand -base64 32`. Set these as **server-only** environment variables on Vercel (never prefix with `NEXT_PUBLIC_`):
    - `SUPABASE_SERVICE_ROLE_KEY` — needed in this release: imports and credential storage run on the server. Never commit it or expose it to the browser.
    - `INTEGRATION_ENCRYPTION_KEY` — the key above. To rotate, move the old value to `INTEGRATION_ENCRYPTION_KEY_PREVIOUS` and set a new one.
    - `CRON_SECRET` — optional; enables the daily scheduled sync (`vercel.json`).
 3. In WooCommerce: Settings → Advanced → REST API → add a key with **Read** permission. The store must use HTTPS. Paste the store URL, consumer key and secret on the Integrations page.
 4. A project's currency is locked once it has integrations, and syncing is blocked if the store currency differs (amounts are never converted).
+
+**"42501 permission denied for table projects"** — migration 0009 grants the server's `service_role` access to the app's tables (some Supabase projects don't do this automatically). Run `supabase/migrations/0009_service_role_grants.sql` once in the SQL editor, then retry. It is safe to run again.
