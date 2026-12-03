@@ -34,3 +34,7 @@ do $$ begin if to_regclass('public.automation_workflows') is not null then
   revoke all on automation_workflows, automation_runs, automation_logs from anon, authenticated;
   grant select on automation_workflows, automation_runs, automation_logs to authenticated;
 end if; end $$;
+do $$ begin if to_regclass('public.attribution_touchpoints') is not null then
+  revoke all on attribution_touchpoints from anon, authenticated;
+  grant select on attribution_touchpoints to authenticated;
+end if; end $$;

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { integrationEnvStatus } from '@/lib/server/env';
 import { runEmailCron } from '@/lib/server/email';
 import { runWhatsappCron } from '@/lib/server/whatsapp';
+import { runAttributionCron } from '@/lib/server/attribution';
 import { runAutomationCron } from '@/lib/server/automation';
 
 export const runtime = 'nodejs';
@@ -20,5 +21,6 @@ export async function GET(req: Request) {
   const automations = await runAutomationCron(start + 18_000).catch((e) => { console.error('[cron] automations failed:', (e as Error).message); return { error: true }; });
   const email = await runEmailCron(start + 34_000).catch((e) => { console.error('[cron] email failed:', (e as Error).message); return { error: true }; });
   const whatsapp = await runWhatsappCron(start + 52_000).catch((e) => { console.error('[cron] whatsapp failed:', (e as Error).message); return { error: true }; });
-  return NextResponse.json({ automations, email, whatsapp });
+  const attribution = await runAttributionCron(start + 57_000).catch((e) => { console.error('[cron] attribution failed:', (e as Error).message); return { error: true }; });
+  return NextResponse.json({ automations, email, whatsapp, attribution });
 }

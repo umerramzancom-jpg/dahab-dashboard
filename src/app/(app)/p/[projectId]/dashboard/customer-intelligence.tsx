@@ -3,6 +3,8 @@ import { useMemo } from 'react';
 import Link from 'next/link';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { customerIntelligence } from '@/lib/crm/intelligence';
+import { messageRevenue } from '@/lib/attribution/dashboard';
+import type { DashTouch } from '@/lib/attribution/load-touches';
 import { LIFECYCLE_LABEL } from '@/lib/crm/metrics';
 import { fmt, fmtPct } from '@/lib/money';
 import type { Order, ProfitOptions } from '@/lib/orders';
@@ -12,13 +14,14 @@ import { useProject } from '@/components/project-context';
 
 const tip = { contentStyle: { background: 'rgb(var(--c-cream))', border: '1px solid rgb(var(--c-champagne))', borderRadius: 6, fontSize: 12 }, labelStyle: { color: 'rgb(var(--c-charcoal))' } };
 const axis = { tick: { fill: 'currentColor', fontSize: 11 }, stroke: 'currentColor', strokeOpacity: 0.3 };
-const tag = (t: 'Observed' | 'Estimated') => <span className="ml-1 rounded-full bg-champagne/60 px-1.5 py-0.5 align-middle text-[10px] font-normal normal-case text-charcoal/70">{t}</span>;
+const tag = (t: 'Observed' | 'Estimated' | 'Attributed') => <span className="ml-1 rounded-full bg-champagne/60 px-1.5 py-0.5 align-middle text-[10px] font-normal normal-case text-charcoal/70">{t}</span>;
 
 /** Customer Intelligence: the same date range, project and currency as the rest of the dashboard. Revenue and profit come from the shared profit engine. */
-export function CustomerIntelligence({ orders, from, to, opt, adSpend, currency, channels }: { orders: Order[]; from: string; to: string; opt: ProfitOptions; adSpend: number; currency: string; channels: Record<string, string> }) {
+export function CustomerIntelligence({ orders, from, to, opt, adSpend, currency, channels, touches }: { orders: Order[]; from: string; to: string; opt: ProfitOptions; adSpend: number; currency: string; channels: Record<string, string>; touches: DashTouch[] }) {
   const { href } = useProject();
   const linkedAny = useMemo(() => orders.some((o) => o.customer_id), [orders]);
   const r = useMemo(() => customerIntelligence(orders, { from, to }, opt, adSpend, channels), [orders, from, to, opt, adSpend, channels]);
+  const msg = useMemo(() => messageRevenue(orders, touches, { from, to }, opt), [orders, touches, from, to, opt]);
   const trend = useMemo(() => r.trend.map((t) => ({ ...t, label: t.month })), [r.trend]);
 
   if (!linkedAny) return (
@@ -42,6 +45,8 @@ export function CustomerIntelligence({ orders, from, to, opt, adSpend, currency,
         <Metric label="Lifetime profit" value={r.lifetimeProfit === null ? '–' : fmt(r.lifetimeProfit, currency)} help="Average profit per customer so far, before ad spend." />
         <Metric label="New customer revenue" value={fmt(r.newRevenue, currency)} help="Revenue from customers on their first purchase." />
         <Metric label="Returning customer revenue" value={fmt(r.returningRevenue, currency)} help="Revenue from repeat purchases." />
+        <Metric label="Email campaign revenue" value={fmt(msg.email.revenue, currency)} help={<>Orders that followed a tracked click on an email campaign or automation link{tag('Attributed')}. Net of refunds. {msg.email.orders} order{msg.email.orders === 1 ? '' : 's'}.</>} />
+        <Metric label="WhatsApp campaign revenue" value={fmt(msg.whatsapp.revenue, currency)} help={<>Orders that followed a tracked click on a WhatsApp campaign or automation link{tag('Attributed')}. Net of refunds. {msg.whatsapp.orders} order{msg.whatsapp.orders === 1 ? '' : 's'}.</>} />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="overflow-x-auto p-0"><h3 className="p-3 pb-1 text-sm font-medium">Revenue by customer type</h3>
@@ -59,7 +64,7 @@ export function CustomerIntelligence({ orders, from, to, opt, adSpend, currency,
             <BarChart data={trend}><CartesianGrid strokeOpacity={0.15} /><XAxis dataKey="label" {...axis} /><YAxis yAxisId="n" allowDecimals={false} {...axis} width={32} /><YAxis yAxisId="m" orientation="right" {...axis} width={56} /><Tooltip {...tip} /><Legend />
               <Bar yAxisId="n" dataKey="cancelled" name="Cancelled orders" fill="#C9807A" /><Bar yAxisId="n" dataKey="returned" name="Returned / RTO" fill="#A58BB8" /><Bar yAxisId="m" dataKey="refunds" name={`Refunds (${currency})`} fill="#B5835A" /></BarChart></ResponsiveContainer></div></Card>
       </div>
-      <p className="text-xs text-charcoal/60">Not shown yet because the data does not exist yet: email and WhatsApp campaign revenue (needs those channels). Nothing here is estimated unless it is marked.</p>
+      <p className="text-xs text-charcoal/60">Campaign revenue counts only orders with a tracked click on a campaign link, each order once. {msg.influenced.orders > 0 && <>A further {msg.influenced.orders} order{msg.influenced.orders === 1 ? '' : 's'} ({fmt(msg.influenced.revenue, currency)}) followed a delivered message without a tracked click; that is an estimate and is not counted above. </>}See <Link className="underline" href={href('/campaign-analytics')}>Campaign analytics</Link> for each campaign. Nothing here is estimated unless it is marked.</p>
     </section>
   );
 }

@@ -35,7 +35,7 @@ Written before any CRM code, from reading the real codebase (migrations 0001-001
 | 4 Email (Resend) | Resend API key, verified sender domain | done |
 | 5 WhatsApp Cloud API | Meta WhatsApp Business account, approved templates | done |
 | 6 Automations | queue/cron, Phases 4 and 5 | done |
-| 7 Attribution and reporting | Phases 3 to 6 | planned |
+| 7 Attribution and reporting | Phases 3 to 6 | done |
 
 ## E. Risks and how they are handled
 - **Wrongly merging two people.** Never merged automatically by name. Email is the strongest key, then a Woo account id, then phone. A phone match is rejected if the other customer has a *different* email. An identity can belong to one customer only (unique index), so two customers are never silently combined.
@@ -53,4 +53,4 @@ Written before any CRM code, from reading the real codebase (migrations 0001-001
 - Phase 4 (email: Resend adapter, transactional order emails, templates, campaigns, consent-checked sending, webhooks, unsubscribe): done. Needs migration 0015. Welcome, abandoned-cart and birthday emails are templates for manual campaigns until Phase 6 automations.
 - Phase 5 (WhatsApp Cloud API: provider adapter, template sync, order notifications, campaigns, conversations, message history): done. Needs migration 0016. Only the official Meta Cloud API is implemented; other providers need a new adapter. Abandoned-cart and other automatic messages come with Phase 6.
 - Phase 6 (automations: 12 starter workflows, triggers, waits, conditions, email and WhatsApp steps, frequency caps, run history, retry): done. Needs migration 0017. Baseline rule: people already in a segment, or customers created before switch-on, are never messaged.
-- Phase 7: not started.
+- Phase 7 (campaign attribution, Campaign analytics page, email and WhatsApp revenue on the dashboard): done. Needs migration 0018. All seven phases are complete.

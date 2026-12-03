@@ -19,16 +19,17 @@ import { Metric } from '@/components/metric';
 import { useProject } from '@/components/project-context';
 import { PlannerPanel } from './planner-panel';
 import { CustomerIntelligence } from './customer-intelligence';
+import type { DashTouch } from '@/lib/attribution/load-touches';
 import type { ProductWithCosts } from '@/lib/load';
 import type { GlobalCost, Targets } from '@/lib/global-costs';
 
-interface Props { products: ProductWithCosts[]; globals: GlobalCost[]; targets: Targets; needsMigration: boolean; currency: string; campaigns: Campaign[]; adSets: AdSet[]; ads: Ad[]; metrics: MetricRow[]; orders: Order[]; channels: Record<string, string>; error: string | null }
+interface Props { products: ProductWithCosts[]; globals: GlobalCost[]; targets: Targets; needsMigration: boolean; currency: string; campaigns: Campaign[]; adSets: AdSet[]; ads: Ad[]; metrics: MetricRow[]; orders: Order[]; channels: Record<string, string>; touches: DashTouch[]; error: string | null }
 const C = { revenue: '#B5835A', spend: '#C9807A', profit: '#6E9C74', roas: '#6B7FA3', attributed: '#A58BB8' };
 const OPT = { countShipping: true, writeOffReturnedCost: false };
 const tip = { contentStyle: { background: 'rgb(var(--c-cream))', border: '1px solid rgb(var(--c-champagne))', borderRadius: 6, fontSize: 12 }, labelStyle: { color: 'rgb(var(--c-charcoal))' } };
 const axis = { tick: { fill: 'currentColor', fontSize: 11 }, stroke: 'currentColor', strokeOpacity: 0.3 };
 
-export function DashboardClient({ products, globals, targets, needsMigration, currency, campaigns, adSets, ads, metrics, orders, channels, error }: Props) {
+export function DashboardClient({ products, globals, targets, needsMigration, currency, campaigns, adSets, ads, metrics, orders, channels, touches, error }: Props) {
   const { project, href } = useProject();
   const [preset, setPreset] = useState<Preset>('last30');
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
@@ -104,7 +105,7 @@ export function DashboardClient({ products, globals, targets, needsMigration, cu
       <PlannerPanel currency={currency} orders={orders} from={range.from} to={range.to} opt={OPT} adSpend={att.spend} attributedValue={att.value} attributedPurchases={att.purchases}
         products={products} globals={globals} targets={targets} byCampaign={d.byCampaign} needsMigration={needsMigration} />
 
-      <CustomerIntelligence orders={orders} from={range.from} to={range.to} opt={OPT} adSpend={att.spend} currency={currency} channels={channels} />
+      <CustomerIntelligence orders={orders} from={range.from} to={range.to} opt={OPT} adSpend={att.spend} currency={currency} channels={channels} touches={touches} />
 
       <h2 className="font-medium">Campaign performance comparison</h2>
       {camps.length === 0 ? <Card><p className="text-sm text-charcoal/60">No campaign spend or tagged orders in this period.</p></Card> : (

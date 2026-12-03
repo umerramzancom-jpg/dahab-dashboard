@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { aadFor, decryptJson, encryptJson, type KeyRing } from '../integrations/crypto.ts';
 import { ServiceError } from '../integrations/service-errors.ts';
+import { storeHosts } from '../attribution/hosts.ts';
+import { tagHtml, tagText, type Tag } from '../attribution/utm.ts';
 import { fromHeader, resendProvider, type EmailProvider, type OutMessage } from './provider.ts';
 import { PREVIEW_VARS, renderEmail, unknownVariables } from './render.ts';
 import { txEmailsFor } from './transactional.ts';
@@ -107,6 +109,7 @@ export async function processQueue(d: EmailDeps, projectId: string, o: { campaig
   const c = await loadConn(d.admin, projectId);
   if (!ready(c)) return { ...out, blocked: true };
   const store = await storeInfo(d, projectId), provider = providerFor(d, c);
+  const hosts = await storeHosts(d.admin, projectId);
   const camps = new Map<string, Template | null>(), txt = new Map<string, Template | null>(), byId = new Map<string, Template | null>();
   let done = 0;
   while (done < o.limit && Date.now() < o.deadline) {
@@ -115,6 +118,8 @@ export async function processQueue(d: EmailDeps, projectId: string, o: { campaig
     const batch = (rows ?? []) as { id: string; kind: string; customer_id: string | null; to_address: string; template_event: string | null; vars: Record<string, string>; campaign_id: string | null; customer_name: string | null; template_id?: string | null }[];
     if (batch.length === 0) break;
     done += batch.length;
+    const autoOf = new Map<string, string>();
+    { const { data: au } = await d.admin.from('message_logs').select('id,automation_id').in('id', batch.map((b) => b.id)); for (const a of (au ?? []) as { id: string; automation_id: string | null }[]) if (a.automation_id) autoOf.set(a.id, a.automation_id); }
     const msgs: OutMessage[] = [], meta = new Map<string, string>();
     for (const r of batch) {
       let t: Template | null = null, vars: Record<string, string> = {};
@@ -133,6 +138,8 @@ export async function processQueue(d: EmailDeps, projectId: string, o: { campaig
       if (!t) { await d.admin.rpc('email_record_result', { p_id: r.id, p_ok: false, p_provider_id: null, p_subject: null, p_error: 'The template is missing or switched off', p_retry: false }); out.failed++; continue; }
       if (r.kind === 'promotional' && !c.postal_address) { await d.admin.rpc('email_record_result', { p_id: r.id, p_ok: false, p_provider_id: null, p_subject: null, p_error: 'Add your business postal address in Email settings. Promotional emails must show it.', p_retry: false }); out.failed++; continue; }
       const m = build(d, c, store, t, vars, r.kind === 'promotional', r.customer_id);
+      const tag: Tag | null = r.campaign_id && r.kind === 'promotional' ? { kind: 'email_campaign', id: r.campaign_id, medium: 'email' } : autoOf.has(r.id) ? { kind: 'automation', id: autoOf.get(r.id)!, medium: 'email' } : null;
+      if (tag && hosts.size) { m.html = tagHtml(m.html, tag, hosts); m.text = tagText(m.text, tag, hosts); }
       msgs.push({ id: r.id, from: fromHeader(c.from_name, c.from_email), to: r.to_address, replyTo: c.reply_to ?? undefined, subject: m.subject, html: m.html, text: m.text, headers: m.headers });
       meta.set(r.id, m.subject);
     }

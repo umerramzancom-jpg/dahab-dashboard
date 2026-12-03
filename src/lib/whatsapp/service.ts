@@ -1,6 +1,8 @@
 // WhatsApp operations (framework free; src/lib/server/whatsapp.ts binds the real database, keys and audience loader).
 // Safety rules that live here: credentials are encrypted and never returned; every send is idempotent; templates must be approved by WhatsApp; webhooks are signed.
 // Rules that live in the database (and are re-checked when each message is claimed): consent, opt-out, the 24-hour window.
+import { storeHosts } from '../attribution/hosts.ts';
+import { tagText, type Tag } from '../attribution/utm.ts';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { normalizePhone } from '../crm/identity.ts';
@@ -151,6 +153,7 @@ export async function processQueue(d: WaDeps, projectId: string, o: { campaignId
   const c = await loadConn(d.admin, projectId);
   if (!ready(c)) return { ...out, blocked: true };
   const store = await storeInfo(d, projectId), provider = providerFor(d, c);
+  const hosts = await storeHosts(d.admin, projectId);
   const tpls = new Map<string, Tpl | null>(), camps = new Map<string, string[] | null>(), rules = new Map<string, string[] | null>();
   let done = 0, authFailed = false;
   while (done < o.limit && Date.now() < o.deadline && !authFailed) {
@@ -160,6 +163,8 @@ export async function processQueue(d: WaDeps, projectId: string, o: { campaignId
     if (batch.length === 0) break;
     done += batch.length;
     const fail = async (id: string, msg: string) => { await d.admin.rpc('wa_record_result', { p_id: id, p_ok: false, p_provider_id: null, p_body: null, p_error_code: null, p_error: msg, p_retry: false }); out.failed++; };
+    const autoOf = new Map<string, string>();
+    { const { data: au } = await d.admin.from('whatsapp_messages').select('id,automation_id').in('id', batch.map((b) => b.id)); for (const a of (au ?? []) as { id: string; automation_id: string | null }[]) if (a.automation_id) autoOf.set(a.id, a.automation_id); }
     const prepared: { id: string; msg: Parameters<WaProvider['send']>[0]; body: string }[] = [];
     for (const r of batch) {
       if (r.kind === 'service') { prepared.push({ id: r.id, msg: { to: r.phone, kind: 'text', text: r.body }, body: r.body }); continue; }
@@ -178,7 +183,8 @@ export async function processQueue(d: WaDeps, projectId: string, o: { campaignId
       }
       if (!t || !raw) { await fail(r.id, 'The template or rule is missing or switched off'); continue; }
       if (raw.length !== t.param_count) { await fail(r.id, 'The template variables no longer match the template. Sync templates and check the rule or campaign.'); continue; }
-      const params = raw.map((p) => cleanParam(renderText(String(p), vars)));
+      const tag: Tag | null = r.campaign_id && r.kind === 'promotional' ? { kind: 'whatsapp_campaign', id: r.campaign_id, medium: 'whatsapp' } : autoOf.has(r.id) ? { kind: 'automation', id: autoOf.get(r.id)!, medium: 'whatsapp' } : null;
+      const params = raw.map((p) => { const v = cleanParam(renderText(String(p), vars)); return tag && hosts.size ? tagText(v, tag, hosts) : v; });
       prepared.push({ id: r.id, msg: { to: r.phone, kind: 'template', template: { name: t.name, language: t.language, params } }, body: fillBody(t.body, params) });
     }
     for (let i = 0; i < prepared.length; i += 5) {
