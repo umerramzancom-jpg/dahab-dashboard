@@ -4,7 +4,9 @@ import vm from 'node:vm';
 import { allowedHostsFor, cleanBrowserEvents, cleanUrl, hashOrderKey, parseBody, hostAllowed } from '../src/lib/tracking/validate.ts';
 import { orderEvents, signatureFor, verifySignature } from '../src/lib/tracking/webhook.ts';
 import { TRACKER_SOURCE } from '../src/lib/tracking/script.ts';
-import { ingestBrowser } from '../src/lib/tracking/service.ts';
+import { ingestBrowser, processWebhook } from '../src/lib/tracking/service.ts';
+import { encryptJson } from '../src/lib/integrations/crypto.ts';
+import { randomBytes } from 'node:crypto';
 import { abandonedIds, describeEvent, summarizeJourney, trafficSource, type JourneyEvent } from '../src/lib/crm/journey.ts';
 
 const KEY = 'pk_' + 'a'.repeat(32), HOSTS = allowedHostsFor('Shop.Example'), NOW = Date.parse('2026-12-03T10:00:00Z');
@@ -123,4 +125,17 @@ const ab = abandonedIds([
   { customer_id: 'e', type: 'page_view', occurred_at: '2026-12-01T10:00:00Z' }, { customer_id: null, type: 'checkout_started', occurred_at: '2026-12-01T10:00:00Z' },
 ], [order('a', '2026-10-01'), order('b', '2026-12-01'), order('c', '2026-11-25'), order('e', '2026-10-01'), order('d', '2026-12-02', 'cancelled')]);
 assert.deepEqual([...ab].sort(), ['a', 'd'], 'abandoned checkouts: ' + [...ab]);
+// ---- WooCommerce's unsigned connection test is answered OK; everything else must still be signed
+{
+  const keys = { current: randomBytes(32) }, id = 'd1000000-0000-0000-0000-000000000001', secret = 'whsec_test_secret';
+  const site = { id, user_id: 'u', project_id: 'p', integration_id: 'i', enabled: true, webhook_secret_enc: encryptJson({ secret }, keys.current, `tracking:${id}`) };
+  const admin = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: site }) }) }) }), rpc: async () => ({ data: true, error: null }) } as never;
+  const call = (raw: string, signature: string | null) => processWebhook(admin, keys, id, raw, { signature, deliveryId: null, topic: null }, {});
+  assert.deepEqual(await call('webhook_id=14', null), { status: 200, body: { ok: true, ping: true } }, 'the unsigned ping from "Save webhook" works');
+  assert.equal((await call('{"id":1}', null)).status, 401, 'an unsigned order is refused');
+  assert.equal((await call('{"id":1}', 'bogus')).status, 401, 'a wrongly signed order is refused');
+  assert.equal((await call('webhook_id=14', 'bogus')).status, 401, 'a ping that carries a bad signature is refused');
+  assert.equal((await call('webhook_id=14&x=1', null)).status, 401, 'only the exact ping shape is accepted unsigned');
+  assert.deepEqual((await call('webhook_id=14', signatureFor('webhook_id=14', secret))).body, { ok: true, ping: true }, 'a signed ping works too');
+}
 console.log('Tracking tests passed');

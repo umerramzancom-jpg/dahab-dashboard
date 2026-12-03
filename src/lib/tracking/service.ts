@@ -38,9 +38,13 @@ export async function processWebhook(admin: SupabaseClient, keys: KeyRing, siteI
   if (!site || !site.webhook_secret_enc) return { status: 404, body: { ok: false } };
   let secret: string;
   try { secret = decryptJson<{ secret: string }>(site.webhook_secret_enc, keys, aad(site.id)).value.secret; } catch { return { status: 500, body: { ok: false, error: 'secret_unreadable' } }; }
-  if (!verifySignature(raw, h.signature, secret)) return { status: 401, body: { ok: false } };
+  // WooCommerce's connection test (sent when you save a webhook) is a bare "webhook_id=<n>" form post with NO signature. It carries no data and changes nothing,
+  // so it is answered with a plain OK. Every real delivery is signed and is checked below.
+  const isPing = !h.signature && /^webhook_id=\d{1,12}$/.test(raw.trim());
+  if (!isPing && !verifySignature(raw, h.signature, secret)) return { status: 401, body: { ok: false } };
   const { data: allowed } = await admin.rpc('rate_limit_hit', { p_key: `wh:${site.id}`, p_limit: 600, p_window_seconds: 60 });
   if (!allowed) return { status: 429, body: { ok: false } };
+  if (isPing) return { status: 200, body: { ok: true, ping: true } };
   if (!site.enabled) return { status: 200, body: { ok: true, ignored: 'tracking_disabled' } };
 
   let order: Record<string, unknown> | null = null;
