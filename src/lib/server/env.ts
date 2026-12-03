@@ -18,3 +18,11 @@ export function metaEnv(): { appId: string; appSecret: string; version: string }
   if (!/^\d{5,25}$/.test(appId) || appSecret.length < 16 || !/^v\d{2}\.\d$/.test(version)) return null;
   return { appId, appSecret, version };
 }
+
+/** AI advisor (Replicate). Optional: without the key the Advisor page explains what is missing. Server only. */
+export function aiEnv(): { token: string; model: string } | null {
+  const token = (process.env.REPLICATE_API_TOKEN ?? '').trim();
+  const model = (process.env.AI_MODEL ?? 'openai/gpt-5.6-luna').trim();
+  if (token.length < 20 || !/^[a-z0-9][a-z0-9._-]{0,63}\/[a-z0-9][a-z0-9._-]{0,63}$/i.test(model)) return null;
+  return { token, model };
+}

@@ -95,3 +95,6 @@ Unchanged from DAHAB (see `docs/TESTING.md` for worked examples): contribution b
 - Tables show the first 200-300 rows; data is loaded in full per page (fine for thousands of rows).
 - Password-reset and signup-confirmation links must be opened in the browser that requested them (PKCE).
 - `npm audit` lists PostCSS advisories bundled inside Next 15 (build-time only; the fix needs Next 16).
+
+## AI Advisor
+Per-project page (`/p/<id>/ai-advisor`) using GPT-5.6 Luna through Replicate. Set `REPLICATE_API_TOKEN` (server-only). See docs/DEPLOYMENT.md.

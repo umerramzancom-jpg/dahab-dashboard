@@ -152,3 +152,18 @@ Andaza reads **daily campaign results** from your Meta ad account (spend, impres
 - Campaign daily budgets are not imported (Meta reports budgets in each currency's smallest unit, and a wrong figure is worse than none). Ad-set and ad-level results are not imported yet.
 - Meta sign-ins last about 60 days and cannot be refreshed silently. Andaza warns you a week ahead and the card shows **Reconnect with Meta**. Disconnecting deletes the stored sign-in and keeps everything imported; you can also remove the app under Facebook → Settings → Business Integrations.
 - The access token is encrypted (AES-256-GCM) before it is stored, is only ever read on the server, travels in a request header (never a URL), and every Meta request carries an `appsecret_proof`.
+
+## AI Advisor (Replicate, GPT-5.6 Luna)
+
+No database migration. Add to **Vercel → Settings → Environment Variables** (Production), then redeploy:
+
+| Name | Value |
+|---|---|
+| `REPLICATE_API_TOKEN` | your key from replicate.com/account/api-tokens (server-only; never prefix with `NEXT_PUBLIC_`) |
+| `AI_MODEL` | optional; defaults to `openai/gpt-5.6-luna` |
+
+Replicate needs billing credit on the account. How it behaves:
+- The page is **AI Advisor** in each project's menu: four one-click reviews (performance, products, ad spend, daily budgets), a period switch (7/30/90 days) and a question box.
+- The model only receives a summary of figures Andaza already calculated (totals, products, campaigns, the app's own opportunities and a list of data gaps). It never receives customer names, phone numbers, addresses, order references or credentials, and it cannot change any data.
+- Each user is limited to 20 requests per hour (cost control). A request is cut off after about 52 seconds and the prediction is cancelled.
+- The model's input field names are read from Replicate at runtime (cached 1 hour), so reasoning/verbosity settings are only sent when the model supports them.
