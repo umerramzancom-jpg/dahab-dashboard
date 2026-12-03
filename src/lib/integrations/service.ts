@@ -7,7 +7,7 @@ import { normalizeStoreUrl, UrlError, type RequestFn } from './ssrf.ts';
 import { createWooClient, WooError, type WooClient } from './woo-client.ts';
 import { runSync, type IntegrationRow, type SyncOptions, type SyncResult } from './sync-engine.ts';
 
-export type ServiceCode = 'invalid_url' | 'invalid_input' | 'invalid_settings' | 'not_found' | 'rate_limited' | 'currency_mismatch' | 'currency_unknown' | 'already_connected' | 'plan_limit' | 'not_disconnected' | 'wrong_store'
+export type ServiceCode = 'server_error' | 'invalid_url' | 'invalid_input' | 'invalid_settings' | 'not_found' | 'rate_limited' | 'currency_mismatch' | 'currency_unknown' | 'already_connected' | 'plan_limit' | 'not_disconnected' | 'wrong_store'
   | 'auth' | 'forbidden' | 'blocked' | 'network' | 'server' | 'invalid_response' | 'too_large' | 'rate_limited_store' | 'internal';
 export class ServiceError extends Error {
   code: ServiceCode; status: number;
@@ -42,7 +42,8 @@ export function createIntegrationService(deps: ServiceDeps) {
     if (!data) throw new ServiceError('rate_limited', 'Too many attempts. Please wait a minute and try again.', 429);
   }
   async function projectOf(userId: string, projectId: string) {
-    const { data } = await admin.from('projects').select('id,user_id,currency,timezone').eq('id', projectId).eq('user_id', userId).maybeSingle();
+    const { data, error } = await admin.from('projects').select('id,user_id,currency,timezone').eq('id', projectId).eq('user_id', userId).maybeSingle();
+    if (error) throw new ServiceError('server_error', `Could not read the project (${error.code ?? 'error'}: ${error.message}). Check that migrations 0007 and 0008 were run and that the server's service-role key belongs to this same Supabase project.`, 500);
     if (!data) throw new ServiceError('not_found', 'Project not found', 404);
     return data as { id: string; user_id: string; currency: string; timezone: string };
   }

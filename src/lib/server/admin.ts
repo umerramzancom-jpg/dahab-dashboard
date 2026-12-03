@@ -8,6 +8,12 @@ export function adminClient(): SupabaseClient {
   if (client) return client;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error('SUPABASE_SERVICE_ROLE_KEY is not configured');
+  // A pasted anon key (or a key from another project) makes every lookup silently return nothing, because Row Level Security still applies.
+  if (key.startsWith('eyJ')) {
+    let role = '';
+    try { role = JSON.parse(Buffer.from(key.split('.')[1] ?? '', 'base64url').toString('utf8')).role ?? ''; } catch { /* not a JWT */ }
+    if (role && role !== 'service_role') throw new Error(`SUPABASE_SERVICE_ROLE_KEY holds a "${role}" key. Use the service_role secret from Supabase > Project Settings > API.`);
+  }
   client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
   return client;
 }
