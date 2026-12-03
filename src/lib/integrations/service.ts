@@ -155,6 +155,13 @@ export function createIntegrationService(deps: ServiceDeps) {
         if (!parsed.success) throw new ServiceError('invalid_settings', parsed.error.issues[0]?.message ?? 'Invalid settings');
         patch.config = { ...(integ.config as object ?? {}), ...parsed.data };       // keeps internal keys such as store_base_url
       }
+      if (integ.provider === 'meta_ads' && patch.config) {
+        const was = (integ.config as { fx_rate?: number | null } | null)?.fx_rate ?? null, now2 = (patch.config as { fx_rate?: number | null }).fx_rate ?? null;
+        if (was !== now2) {                                                                // a new rate applies to ALL imported history: re-read the whole history window on the next sync
+          patch.sync_state = { ...((integ.sync_state ?? {}) as object), history_loaded: false, phase: 'idle' };
+          if (integ.status === 'needs_attention') { patch.status = 'connected'; patch.last_error = null; }
+        }
+      }
       if (Object.keys(patch).length === 0) return { id: integ.id };
       const { error } = await admin.from('integrations').update(patch).eq('id', integ.id);
       if (error) throw new ServiceError('internal', 'Could not save the settings', 500);

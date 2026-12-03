@@ -123,6 +123,9 @@ function IntegrationCard({ projectId, i, runs, timezone, currency }: { projectId
       {i.last_error && <Notice kind="error">{i.last_error}</Notice>}
       {meta && tok && tok.state === 'expired' && !disconnected && <Notice kind="error">The Meta sign-in expired. Meta sign-ins last about 60 days. Use &quot;Reconnect with Meta&quot; to continue syncing.</Notice>}
       {meta && tok && tok.state === 'soon' && !disconnected && <Notice kind="ok">The Meta sign-in expires in {tok.days} day{tok.days === 1 ? '' : 's'}. Reconnect with Meta before then so syncing does not stop.</Notice>}
+      {meta && mcfg?.currency && mcfg.currency !== currency && !disconnected && (mcfg.fx_rate
+        ? <p className="text-xs text-charcoal/70">Converted from {mcfg.currency} to {currency} at <strong>1 {mcfg.currency} = {mcfg.fx_rate} {currency}</strong> (your rate). Change it in Settings; the new rate is applied to all imported history on the next sync.</p>
+        : <Notice kind="error">This ad account bills in {mcfg.currency} but the project uses {currency}. Open Settings and enter the conversion rate (1 {mcfg.currency} = how many {currency}), then sync.</Notice>)}
       {meta && i.last_sync_status && !disconnected && <p className="text-xs text-charcoal/60">Figures are Meta-attributed (Meta&apos;s own attribution window), by day in the ad account&apos;s time zone{mcfg?.timezone_name ? ` (${mcfg.timezone_name})` : ''}. The last 28 days are refreshed every sync because Meta restates recent days.</p>}
       {unmapped.length > 0 && <Notice kind="ok">The store uses order statuses Andaza does not know yet ({unmapped.join(', ')}). They are imported as &quot;confirmed, unpaid&quot; (never as a sale). Map them in Settings so profit is right.</Notice>}
       {(paused || metaPaused) && !busy && !disconnected && <Notice kind="ok">A previous sync was paused part-way. Press Sync now to continue it.</Notice>}
@@ -141,7 +144,7 @@ function IntegrationCard({ projectId, i, runs, timezone, currency }: { projectId
       {disconnected && <p className="text-xs text-charcoal/60">Disconnected {formatWhen(i.disconnected_at, timezone)}. {meta ? 'Imported campaigns and results are kept. Reconnect to resume (you may choose the same ad account again).' : 'Imported products and orders are kept. Reconnect with API keys for the same store to resume.'}</p>}
 
       {open === 'keys' && <KeyForm id={i.id} onDone={() => { setOpen(null); router.refresh(); }} />}
-      {open === 'settings' && (meta ? <MetaSettingsPanel i={i} onSaved={() => router.refresh()} /> : <SettingsPanel i={i} currency={currency} onSaved={() => router.refresh()} />)}
+      {open === 'settings' && (meta ? <MetaSettingsPanel i={i} projectCurrency={currency} onSaved={() => router.refresh()} /> : <SettingsPanel i={i} currency={currency} onSaved={() => router.refresh()} />)}
       {open === 'history' && <History_ runs={runs} timezone={timezone} />}
     </Card>
   );
@@ -300,15 +303,20 @@ function AddWoo({ projectId, currency, disabled }: { projectId: string; currency
   );
 }
 
-function MetaSettingsPanel({ i, onSaved }: { i: IntegrationView; onSaved: () => void }) {
+function MetaSettingsPanel({ i, projectCurrency, onSaved }: { i: IntegrationView; projectCurrency: string; onSaved: () => void }) {
   const cfg = resolveMetaConfig(i.config);
+  const convert = !!cfg.currency && cfg.currency !== projectCurrency;
+  const [rate, setRate] = useState(cfg.fx_rate ? String(cfg.fx_rate) : '');
   const [name, setName] = useState(i.display_name);
   const [days, setDays] = useState(String(cfg.days_back));
   const [every, setEvery] = useState(String(cfg.sync_interval_hours));
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const save = async () => {
-    setBusy(true); setMsg(null);
-    try { await api(`/api/integrations/${i.id}/settings`, { displayName: name, config: { days_back: Number(days), sync_interval_hours: Number(every) } }); setMsg({ kind: 'ok', text: 'Settings saved. A new history range applies from the next Full resync.' }); onSaved(); }
+    setMsg(null);
+    const fx = Number(rate);
+    if (convert && (!rate.trim() || !Number.isFinite(fx) || fx <= 0)) return setMsg({ kind: 'error', text: `Enter the conversion rate as a number above 0 (1 ${cfg.currency} = how many ${projectCurrency}).` });
+    setBusy(true);
+    try { await api(`/api/integrations/${i.id}/settings`, { displayName: name, config: { days_back: Number(days), sync_interval_hours: Number(every), ...(convert ? { fx_rate: fx } : {}) } }); setMsg({ kind: 'ok', text: convert && fx !== cfg.fx_rate ? 'Settings saved. The new rate is applied to all imported history on the next sync (press Sync now).' : 'Settings saved. A new history range applies from the next Full resync.' }); onSaved(); }
     catch (e) { setMsg({ kind: 'error', text: (e as Error).message }); }
     setBusy(false);
   };
@@ -320,6 +328,8 @@ function MetaSettingsPanel({ i, onSaved }: { i: IntegrationView; onSaved: () => 
         <Field label="First sync / full resync reads"><select className={`${sel} w-full`} value={days} onChange={(e) => setDays(e.target.value)}>{[['30', 'the last 30 days'], ['60', 'the last 60 days'], ['90', 'the last 90 days'], ['180', 'the last 6 months'], ['365', 'the last year']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
         <Field label="Scheduled sync every"><select className={`${sel} w-full`} value={every} onChange={(e) => setEvery(e.target.value)}>{[['6', '6 hours'], ['12', '12 hours'], ['24', 'day'], ['48', '2 days'], ['168', 'week']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
       </div>
+      {convert && <div className="max-w-sm"><Field label={`Conversion rate: 1 ${cfg.currency} = how many ${projectCurrency}?`}><Input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="e.g. 285" /></Field>
+        <p className="mt-1 text-xs text-charcoal/70">This ad account bills in {cfg.currency}. Spend and Meta-reported purchase value are multiplied by this rate when imported. Use the rate you really pay (for example your Payoneer rate including fees) for the most accurate profit.</p></div>}
       <p className="text-xs text-charcoal/70">Andaza reads campaign-level daily results only (spend, impressions, reach, link clicks, landing page views, add to cart, checkout, purchases and purchase value). It never changes anything in your ad account. Link each imported campaign to a product on the Campaigns page so product-level profitability includes its spend.</p>
       <Button disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save settings'}</Button>
     </div>
@@ -337,13 +347,13 @@ const META_ERRORS: Record<string, string> = {
   rate_limited_store: 'Meta is rate limiting requests. Try again in a few minutes.',
   plan_limit: 'You have reached the integration limit for your plan.',
 };
-interface MetaAccountChoice { id: string; name: string; currency: string | null; timezone: string | null; statusText: string; selectable: boolean; reason: string | null }
+interface MetaAccountChoice { id: string; name: string; currency: string | null; timezone: string | null; statusText: string; selectable: boolean; needsRate: boolean; reason: string | null }
 interface MetaSessionInfo { projectCurrency: string; metaUser: string; renewing: { id: string; account: string } | null; accounts: MetaAccountChoice[] }
 
 function AddMeta({ projectId, currency, configured, ready, sessionId, errorCode }: { projectId: string; currency: string; configured: boolean; ready: boolean; sessionId?: string; errorCode?: string }) {
   const router = useRouter();
   const [info, setInfo] = useState<MetaSessionInfo | null>(null);
-  const [pick, setPick] = useState(''); const [name, setName] = useState('');
+  const [pick, setPick] = useState(''); const [name, setName] = useState(''); const [rate, setRate] = useState('');
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(errorCode ? (META_ERRORS[errorCode] ?? 'Could not connect Meta Ads. Please try again.') : null);
   const [progress, setProgress] = useState<string | null>(null); const [done, setDone] = useState<string | null>(null);
 
@@ -358,9 +368,13 @@ function AddMeta({ projectId, currency, configured, ready, sessionId, errorCode 
   }, [sessionId]);
   const leave = () => { setInfo(null); router.replace(`/p/${projectId}/integrations`); };
   const connect = async () => {
-    setBusy(true); setErr(null);
+    setErr(null);
+    const chosen = info?.accounts.find((a) => a.id === pick);
+    const fx = Number(rate);
+    if (chosen?.needsRate && (!rate.trim() || !Number.isFinite(fx) || fx <= 0)) return setErr(`Enter the conversion rate as a number above 0 (1 ${chosen.currency} = how many ${currency}).`);
+    setBusy(true);
     try {
-      const c = await api<{ id: string }>('/api/integrations/meta/connect', { sessionId, adAccountId: pick, displayName: name });
+      const c = await api<{ id: string }>('/api/integrations/meta/connect', { sessionId, adAccountId: pick, displayName: name, ...(chosen?.needsRate ? { fxRate: fx } : {}) });
       setInfo(null);
       setProgress('Connected. Importing campaign results…');
       const r = await syncLoop(c.id, 'incremental', setProgress);
@@ -380,7 +394,7 @@ function AddMeta({ projectId, currency, configured, ready, sessionId, errorCode 
       {progress && <Notice kind="ok">{progress}</Notice>}
       {info && (
         <div className="space-y-3 rounded-md border border-champagne p-3">
-          <p className="text-sm">Signed in as <strong>{info.metaUser || 'your Facebook account'}</strong>. {info.renewing ? 'Choose the same ad account this connection was made for.' : `Choose an ad account. Only accounts billing in ${info.projectCurrency} can be connected to this project, because amounts are never converted.`}</p>
+          <p className="text-sm">Signed in as <strong>{info.metaUser || 'your Facebook account'}</strong>. {info.renewing ? 'Choose the same ad account this connection was made for.' : `Choose an ad account. If it bills in another currency than ${info.projectCurrency}, you will enter a conversion rate; Andaza never guesses one.`}</p>
           {info.accounts.length === 0 && <Notice kind="error">This Facebook account cannot see any ad accounts. Check that you approved access, and that you have a role on the ad account in Meta Business Settings.</Notice>}
           <div className="space-y-1">
             {info.accounts.map((a) => (
@@ -389,12 +403,15 @@ function AddMeta({ projectId, currency, configured, ready, sessionId, errorCode 
                 <span><strong>{a.name}</strong> <span className="text-xs text-charcoal/60">{a.id} · {a.currency ?? 'unknown currency'} · {a.statusText}</span>{a.reason && <span className="block text-xs text-amber-800">{a.reason}</span>}</span>
               </label>))}
           </div>
+          {info.accounts.find((a) => a.id === pick)?.needsRate && (() => { const a = info.accounts.find((x) => x.id === pick)!; return (
+            <div className="max-w-sm rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900"><Field label={`Conversion rate: 1 ${a.currency} = how many ${currency}?`}><Input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="e.g. 285" /></Field>
+              <p className="mt-1 text-xs">This account bills in {a.currency}, this project in {currency}. Spend and Meta-reported purchase value are multiplied by this rate. Use the rate you really pay (for example your Payoneer rate including fees). You can change it later in Settings.</p></div>); })()}
           {!info.renewing && <Field label="Name (optional)"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Defaults to the ad account name" autoComplete="off" /></Field>}
           <div className="flex gap-2"><Button disabled={busy || !pick} onClick={connect}>{busy ? 'Connecting…' : 'Connect and import'}</Button><Button variant="outline" disabled={busy} onClick={leave}>Cancel</Button></div>
         </div>)}
       {!info && <a href={configured && ready ? `/api/integrations/meta/start?projectId=${encodeURIComponent(projectId)}` : undefined} aria-disabled={!configured || !ready}
         className={`inline-flex h-10 items-center gap-2 rounded-md bg-brown px-4 text-sm font-medium text-cream ${configured && ready ? 'hover:opacity-90' : 'pointer-events-none opacity-50'}`}><Megaphone size={16} />Connect Meta Ads</a>}
-      <p className="text-xs text-charcoal/60">Project currency: {currency}. Meta sign-ins last about 60 days; Andaza warns you before one expires. Imported campaigns can&apos;t be edited here (Meta is the source of truth), but you can link each one to a product and keep your own refund, cancellation and RTO counts.</p>
+      <p className="text-xs text-charcoal/60">Project currency: {currency}. Ad accounts in another currency are converted at a rate you set. Meta sign-ins last about 60 days; Andaza warns you before one expires. Imported campaigns can&apos;t be edited here (Meta is the source of truth), but you can link each one to a product and keep your own refund, cancellation and RTO counts.</p>
     </Card>
   );
 }

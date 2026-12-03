@@ -103,14 +103,15 @@ export function createMetaService(ctx: MetaCtx) {
         projectCurrency: project.currency, metaUser: payload.meta_user_name, renewing,
         accounts: payload.accounts.map((a) => ({
           id: a.id, name: a.name, currency: a.currency, timezone: a.timezone, statusText: a.status !== null ? (ACCOUNT_STATUS[a.status] ?? `Status ${a.status}`) : 'Unknown',
-          selectable: !(a.status !== null && CLOSED.has(a.status)) && !!a.currency && a.currency === project.currency && (!renewing || a.id === renewing.account),
-          reason: a.status !== null && CLOSED.has(a.status) ? 'This ad account is closed.' : !a.currency ? 'The account currency could not be read.' : a.currency !== project.currency ? `Bills in ${a.currency}; this project uses ${project.currency}. Amounts are never converted.` : renewing && a.id !== renewing.account ? 'Pick the same ad account this connection was made for.' : null,
+          needsRate: !!a.currency && a.currency !== project.currency,
+          selectable: !(a.status !== null && CLOSED.has(a.status)) && !!a.currency && (!renewing || a.id === renewing.account),
+          reason: a.status !== null && CLOSED.has(a.status) ? 'This ad account is closed.' : !a.currency ? 'The account currency could not be read.' : renewing && a.id !== renewing.account ? 'Pick the same ad account this connection was made for.' : a.currency !== project.currency ? `Bills in ${a.currency}; this project uses ${project.currency}. Enter a conversion rate to connect it.` : null,
         })),
       };
     },
 
     /** Step 3b: the user picked an ad account. Creates (or renews) the integration and stores the token encrypted. */
-    async connectMeta(i: { userId: string; sessionId: string; adAccountId: string; displayName?: string }) {
+    async connectMeta(i: { userId: string; sessionId: string; adAccountId: string; displayName?: string; fxRate?: number | null }) {
       await ctx.limit(`meta-connect:${i.userId}`, 10, 60);
       const { row, payload } = await loadSession(i.userId, i.sessionId);
       const project = await ctx.projectOf(i.userId, row.project_id);
@@ -118,9 +119,14 @@ export function createMetaService(ctx: MetaCtx) {
       if (!acct) throw new ServiceError('invalid_input', 'Choose one of the ad accounts shown.');
       if (acct.status !== null && CLOSED.has(acct.status)) throw new ServiceError('invalid_input', 'This ad account is closed.');
       if (!acct.currency) throw new ServiceError('currency_unknown', 'Could not read the ad account currency.');
-      if (acct.currency !== project.currency) throw new ServiceError('currency_mismatch', `This ad account bills in ${acct.currency}, but the project uses ${project.currency}. Amounts are never converted. Create a project in ${acct.currency} for this account.`);
+      const existingCfg = row.integration_id ? ((await ctx.integrationOf(i.userId, row.integration_id)).config ?? {}) as { fx_rate?: number | null } : {};
+      let fx: number | null = null;                                                           // 1 ad-account unit = fx project units (only when the currencies differ)
+      if (acct.currency !== project.currency) {
+        fx = i.fxRate ?? existingCfg.fx_rate ?? null;
+        if (typeof fx !== 'number' || !Number.isFinite(fx) || fx < 0.000001 || fx > 1_000_000) throw new ServiceError('currency_mismatch', `This ad account bills in ${acct.currency} but the project uses ${project.currency}. Enter the conversion rate: 1 ${acct.currency} = how many ${project.currency}?`);
+      }
       const token: StoredToken = { access_token: payload.access_token, expires_at: payload.expires_at, meta_user_id: payload.meta_user_id };
-      const cfgPatch = { ad_account_name: acct.name, currency: acct.currency, ...(acct.timezone ? { timezone_name: acct.timezone } : {}), token_expires_at: payload.expires_at };
+      const cfgPatch = { ad_account_name: acct.name, currency: acct.currency, fx_rate: fx, ...(acct.timezone ? { timezone_name: acct.timezone } : {}), token_expires_at: payload.expires_at };
       const name = (i.displayName ?? '').trim().slice(0, 120) || `Meta Ads · ${acct.name}`.slice(0, 120);
       let id: string;
       if (row.integration_id) {                                                              // renewing an existing connection (token expired or revoked)

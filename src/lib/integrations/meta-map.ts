@@ -73,3 +73,13 @@ export function addDays(ymd: string, delta: number): string {
 }
 /** Inclusive window of `days` days ending today in the ad account's time zone (Meta reports days in that zone). */
 export const windowFor = (today: string, days: number) => ({ since: addDays(today, -(days - 1)), until: today });
+
+/**
+ * Converts an insight row from the ad account's currency into the project's currency at a rate the user chose (1 account unit = `rate` project units).
+ * Only the two money fields change; counts are untouched. rate 1 returns the row as is.
+ */
+export function convertInsight(m: MappedInsight, rate: number): MappedInsight {
+  if (rate === 1) return m;
+  const r2 = (n: number) => Math.round(n * rate * 100) / 100;
+  return { ...m, spend: r2(m.spend), attributed_value: r2(m.attributed_value) };
+}

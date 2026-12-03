@@ -89,7 +89,7 @@ Unchanged from DAHAB (see `docs/TESTING.md` for worked examples): contribution b
 
 ## Known limitations
 
-- Meta Ads: campaign-level daily results only (no ad set / ad level yet, no budgets). Not tested against the live Meta API (see docs/DEPLOYMENT.md); sign-ins last about 60 days. WooCommerce and Meta credentials are stored encrypted and server-only.
+- Meta Ads: campaign-level daily results only (no ad set / ad level yet, no budgets). Ad accounts in another currency use one fixed conversion rate you set. Not tested against the live Meta API (see docs/DEPLOYMENT.md); sign-ins last about 60 days. WooCommerce and Meta credentials are stored encrypted and server-only.
 - Single owner per project; no teams, invitations or audit log yet. No billing; plans are a database foundation only.
 - Logo upload is implemented but untested against real Supabase Storage (PNG/JPEG/WebP, 1 MB, private, shown via short-lived signed URLs).
 - Tables show the first 200-300 rows; data is loaded in full per page (fine for thousands of rows).

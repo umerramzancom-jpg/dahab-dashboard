@@ -2,7 +2,7 @@
 // database stand-in). The SQL half lives in tests/meta.test.sql. Nothing here talks to Meta or to a real database.
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
-import { addDays, dateInZone, mapCampaign, mapInsight, pickAction, windowFor } from '../src/lib/integrations/meta-map.ts';
+import { addDays, convertInsight, dateInZone, mapCampaign, mapInsight, pickAction, windowFor } from '../src/lib/integrations/meta-map.ts';
 import { MetaError, createMetaClient } from '../src/lib/integrations/meta-client.ts';
 import { newNonce, nonceMatches, signState, verifyState } from '../src/lib/integrations/meta-oauth.ts';
 import { DEFAULT_META_CONFIG, metaSettingsSchema, resolveMetaConfig } from '../src/lib/integrations/meta-config.ts';
@@ -56,6 +56,12 @@ const rejects = async (p: Promise<unknown>) => { try { await p; } catch (e) { re
   assert.equal(tokenState('2026-12-01T00:00:00Z', Date.parse('2026-12-03T00:00:00Z')).state, 'expired');
   assert.equal(tokenState('2026-12-06T00:00:00Z', Date.parse('2026-12-03T00:00:00Z')).state, 'soon');
   assert.equal(tokenState('2027-01-20T00:00:00Z', Date.parse('2026-12-03T00:00:00Z')).state, 'ok');
+  const base = mapInsight({ campaign_id: '1', date_start: '2026-11-03', spend: '10.10', impressions: '100', inline_link_clicks: '7', actions: [{ action_type: 'purchase', value: '2' }], action_values: [{ action_type: 'purchase', value: '33.33' }] })!;
+  assert.equal(convertInsight(base, 1), base);
+  const cv = convertInsight(base, 283.5); assert.equal(cv.spend, 2863.35); assert.equal(cv.attributed_value, 9449.06);
+  assert.deepEqual([cv.purchases, cv.impressions, cv.link_clicks], [2, 100, 7], 'only money is converted, never counts');
+  assert.ok(metaSettingsSchema.safeParse({ fx_rate: 285 }).success && metaSettingsSchema.safeParse({ fx_rate: null }).success);
+  assert.ok(!metaSettingsSchema.safeParse({ fx_rate: 0 }).success && !metaSettingsSchema.safeParse({ fx_rate: -3 }).success && !metaSettingsSchema.safeParse({ fx_rate: 1e9 }).success && !metaSettingsSchema.safeParse({ fx_rate: 'x' }).success);
   assert.equal(DEFAULT_META_CONFIG.days_back, 90);
   assert.equal(resolveMetaConfig({ days_back: 9999 }).days_back, 90, 'invalid stored settings fall back to defaults');
   assert.ok(!metaSettingsSchema.safeParse({ days_back: 3 }).success && !metaSettingsSchema.safeParse({ sync_interval_hours: 0 }).success);
@@ -260,6 +266,17 @@ const OPTS = { mode: 'incremental' as const, trigger: 'manual' as const, budgetM
   const s = scenario({ currency: 'USD' }); const r = await runMetaSync(s.deps, 'int-1', OPTS);
   assert.equal(r.status, 'error'); assert.ok(/USD/.test(r.error!) && /PKR/.test(r.error!)); assert.ok(r.needsAttention); assert.equal(s.integ().status, 'needs_attention'); assert.equal(s.upserts.length, 0);
   assert.ok(!s.calls.some((c) => c.startsWith('insights')), 'no results may be read from an account in another currency');
+  assert.ok(/conversion rate/i.test(r.error!), 'the user is told how to fix it');
+  // with a rate set, spend and purchase value are converted; counts are not
+  const withRate = scenario({ currency: 'USD', config: { fx_rate: 285 }, pages: [[{ campaign_id: '1', campaign_name: 'C', date_start: '2026-11-02', spend: '10', impressions: '100', reach: '90', inline_link_clicks: '5', actions: [{ action_type: 'purchase', value: '2' }], action_values: [{ action_type: 'purchase', value: '40' }] }]] });
+  const rc = await runMetaSync(withRate.deps, 'int-1', OPTS);
+  assert.equal(rc.status, 'success'); assert.deepEqual(rc.stats.fx, { from: 'USD', to: 'PKR', rate: 285 });
+  const sent = withRate.upserts.flatMap((u) => u.insights)[0] as { spend: number; attributed_value: number; purchases: number; impressions: number };
+  assert.deepEqual([sent.spend, sent.attributed_value, sent.purchases, sent.impressions], [2850, 11400, 2, 100]);
+  assert.equal((withRate.integ().config as { fx_rate: number }).fx_rate, 285, 'a sync keeps the user\'s rate');
+  // a rate is ignored when the currencies already match (never applied twice)
+  const same = scenario({ currency: 'PKR', config: { fx_rate: 285 }, pages: [insightRows('1', '2026-10-01', 1)] }); await runMetaSync(same.deps, 'int-1', OPTS);
+  assert.equal((same.upserts.flatMap((u) => u.insights)[0] as { spend: number }).spend, 10); 
 }
 {
   // expired token (known locally) stops before any call to Meta
@@ -318,13 +335,21 @@ const startFlow = async (s: ReturnType<typeof service>, extra: { integrationId?:
   // the choice list never contains the token, and only same-currency, open accounts are selectable
   const info = await s.svc.metaSession({ userId: USER, sessionId: r.sessionId });
   assert.ok(!JSON.stringify(info).includes('TOKEN'));
-  assert.deepEqual(info.accounts.map((a) => [a.id, a.selectable]), [['act_111111', true], ['act_222222', false], ['act_333333', false]]);
-  assert.ok(/EUR/.test(info.accounts[1].reason!) && /closed/i.test(info.accounts[2].reason!));
+  assert.deepEqual(info.accounts.map((a) => [a.id, a.selectable, a.needsRate]), [['act_111111', true, false], ['act_222222', true, true], ['act_333333', true, false]].map(([i, , n]) => [i, i !== 'act_333333', n]));
+  assert.ok(/EUR/.test(info.accounts[1].reason!) && /rate/i.test(info.accounts[1].reason!) && /closed/i.test(info.accounts[2].reason!));
   assert.equal(((await rejects(s.svc.metaSession({ userId: 'other', sessionId: r.sessionId }))) as ServiceError).code, 'session_expired', 'another user cannot read this session');
   // connect: validates the choice, stores the token encrypted under the integration id, single use
   for (const [acct, code] of [['act_999', 'invalid_input'], ['act_222222', 'currency_mismatch'], ['act_333333', 'invalid_input']] as const) assert.equal(((await rejects(s.svc.connectMeta({ userId: USER, sessionId: r.sessionId, adAccountId: acct }))) as ServiceError).code, code);
   assert.equal(s.db.t.integrations.length, 0, 'a refused choice creates nothing');
-  const c = await s.svc.connectMeta({ userId: USER, sessionId: r.sessionId, adAccountId: 'act_111111' });
+  for (const bad of [0, -5, 1e9, Number.NaN]) assert.equal(((await rejects(s.svc.connectMeta({ userId: USER, sessionId: r.sessionId, adAccountId: 'act_222222', fxRate: bad }))) as ServiceError).code, 'currency_mismatch', `rate ${bad} accepted`);
+  assert.equal(s.db.t.integrations.length, 0);
+  const eur = await s.svc.connectMeta({ userId: USER, sessionId: r.sessionId, adAccountId: 'act_222222', fxRate: 310.5 });
+  assert.equal((s.db.t.integrations[0].config as { fx_rate: number }).fx_rate, 310.5); assert.equal((s.db.t.integrations[0].config as { currency: string }).currency, 'EUR');
+  s.db.t.integrations.length = 0; s.db.t.integration_secrets.length = 0; void eur;
+  const r0 = await (async () => { const f = await startFlow(s); return s.svc.metaCallback({ userId: USER, code: 'C0', state: f.state, nonce: f.st.nonce, redirectUri: REDIRECT }); })();
+  void r0;
+  const c = await s.svc.connectMeta({ userId: USER, sessionId: r0.sessionId, adAccountId: 'act_111111', fxRate: 999 });
+  assert.equal((s.db.t.integrations[0].config as { fx_rate: number | null }).fx_rate, null, 'a rate is never stored for an account in the project currency');
   const integ = s.db.t.integrations[0]; assert.equal(integ.provider, 'meta_ads'); assert.equal(integ.external_account_id, 'act_111111'); assert.equal(integ.status, 'connected'); assert.equal(integ.display_name, 'Meta Ads · Dahab PK');
   assert.ok(!JSON.stringify(integ).includes('TOKEN'), 'token in the integrations row');
   assert.equal((integ.config as { currency: string }).currency, 'PKR'); assert.ok((integ.config as { token_expires_at: string }).token_expires_at);
@@ -366,6 +391,13 @@ const startFlow = async (s: ReturnType<typeof service>, extra: { integrationId?:
   const s4 = service(); s4.db.t.integrations.push({ id: 'm1', user_id: USER, project_id: PROJECT, provider: 'meta_ads', display_name: 'M', external_account_id: 'act_111111', status: 'connected', config: { currency: 'PKR', token_expires_at: '2027-01-01T00:00:00Z' }, sync_state: {}, last_sync_at: null });
   await s4.svc.updateSettings({ userId: USER, integrationId: 'm1', config: { days_back: 30, sync_interval_hours: 12 } });
   assert.deepEqual(s4.db.t.integrations[0].config, { currency: 'PKR', token_expires_at: '2027-01-01T00:00:00Z', days_back: 30, sync_interval_hours: 12 }, 'saving settings keeps server-written fields');
+  // changing the conversion rate re-reads the whole history window on the next sync, and clears a "needs a rate" stop
+  Object.assign(s4.db.t.integrations[0], { status: 'needs_attention', last_error: 'set a rate', sync_state: { phase: 'insights', history_loaded: true, since: '2026-11-01', until: '2026-11-30' } });
+  await s4.svc.updateSettings({ userId: USER, integrationId: 'm1', config: { fx_rate: 283 } });
+  assert.equal((s4.db.t.integrations[0].config as { fx_rate: number }).fx_rate, 283); assert.equal(s4.db.t.integrations[0].status, 'connected'); assert.equal(s4.db.t.integrations[0].last_error, null);
+  assert.deepEqual([(s4.db.t.integrations[0].sync_state as { history_loaded: boolean }).history_loaded, (s4.db.t.integrations[0].sync_state as { phase: string }).phase], [false, 'idle']);
+  s4.db.t.integrations[0].sync_state = { history_loaded: true, phase: 'idle' }; await s4.svc.updateSettings({ userId: USER, integrationId: 'm1', config: { fx_rate: 283 } });
+  assert.equal((s4.db.t.integrations[0].sync_state as { history_loaded: boolean }).history_loaded, true, 'saving the same rate must not trigger a re-read');
   assert.equal(((await rejects(s4.svc.updateSettings({ userId: USER, integrationId: 'm1', config: { status_map: {} , days_back: 1 } }))) as ServiceError).code, 'invalid_settings');
   assert.equal(((await rejects(s4.svc.updateSettings({ userId: 'intruder', integrationId: 'm1', config: { days_back: 30 } }))) as ServiceError).code, 'not_found');
 }

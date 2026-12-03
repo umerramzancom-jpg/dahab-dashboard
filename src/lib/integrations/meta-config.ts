@@ -5,6 +5,8 @@ import { z } from 'zod';
 export const metaSettingsSchema = z.object({
   days_back: z.number().int().min(7).max(365).default(90),            // how far back the first sync (and a Full resync) reads
   sync_interval_hours: z.number().int().min(1).max(168).default(24),
+  // Only used when the ad account bills in a different currency than the project: 1 unit of the account currency = fx_rate units of the project currency.
+  fx_rate: z.number().finite().min(0.000001).max(1_000_000).nullable().optional(),
 });
 export const metaConfigSchema = metaSettingsSchema.extend({
   ad_account_name: z.string().max(200).optional(),

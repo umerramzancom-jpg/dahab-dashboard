@@ -5,7 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { DecryptError } from './crypto.ts';
 import { MetaError, type MetaClient } from './meta-client.ts';
 import { resolveMetaConfig, RESTATE_DAYS } from './meta-config.ts';
-import { dateInZone, mapCampaign, mapInsight, windowFor, type MappedCampaign, type MappedInsight } from './meta-map.ts';
+import { convertInsight, dateInZone, mapCampaign, mapInsight, windowFor, type MappedCampaign, type MappedInsight } from './meta-map.ts';
 import type { IntegrationRow } from './sync-engine.ts';
 
 export interface MetaSyncState {
@@ -15,7 +15,7 @@ export interface MetaSyncState {
 export interface MetaSyncStats {
   pages: number; window: { since: string; until: string } | null;
   campaigns: { inserted: number; updated: number }; metrics: { inserted: number; updated: number; skipped_manual: number };
-  skipped_invalid: number; failures: { external_id: string; error: string }[];
+  fx: { from: string; to: string; rate: number } | null; skipped_invalid: number; failures: { external_id: string; error: string }[];
 }
 export interface MetaSyncResult { status: 'success' | 'partial' | 'error' | 'locked'; done: boolean; stats: MetaSyncStats; error?: string; needsAttention?: boolean; runId?: string }
 export interface MetaSyncDeps {
@@ -23,7 +23,7 @@ export interface MetaSyncDeps {
   getClient: (i: IntegrationRow) => Promise<{ client: MetaClient; token: string; expiresAt: string | null }>;
 }
 export interface MetaSyncOptions { mode: 'incremental' | 'full'; trigger: 'connect' | 'manual' | 'full' | 'cron'; budgetMs: number; maxPages?: number }
-const emptyStats = (): MetaSyncStats => ({ pages: 0, window: null, campaigns: { inserted: 0, updated: 0 }, metrics: { inserted: 0, updated: 0, skipped_manual: 0 }, skipped_invalid: 0, failures: [] });
+const emptyStats = (): MetaSyncStats => ({ pages: 0, window: null, campaigns: { inserted: 0, updated: 0 }, metrics: { inserted: 0, updated: 0, skipped_manual: 0 }, fx: null, skipped_invalid: 0, failures: [] });
 class PauseSignal extends Error {}
 
 export async function runMetaSync(deps: MetaSyncDeps, integrationId: string, opts: MetaSyncOptions): Promise<MetaSyncResult> {
@@ -64,9 +64,12 @@ export async function runMetaSync(deps: MetaSyncDeps, integrationId: string, opt
     const { client, token, expiresAt } = await deps.getClient(integ);
     if (expiresAt && new Date(expiresAt).getTime() <= started.getTime()) throw new MetaError('auth', 'The Meta sign-in has expired (they last about 60 days). Reconnect Meta Ads.');
     const account = await client.account(token, integ.external_account_id);
-    // Amounts are never converted: refuse to import spend in a currency the project does not use.
+    // Money is converted only with a rate the user set. Without one, nothing is imported (a guessed rate would corrupt profit figures).
+    let rate = 1;
     if (account.currency && account.currency !== project.currency) {
-      throw new MetaError('blocked', `This ad account bills in ${account.currency} but the project uses ${project.currency}. Amounts are never converted, so syncing was stopped. Create a project in ${account.currency} for this account.`);
+      if (!config.fx_rate) throw new MetaError('blocked', `This ad account bills in ${account.currency} but the project uses ${project.currency}. Set the conversion rate in Settings (1 ${account.currency} = how many ${project.currency}), then sync again.`);
+      rate = config.fx_rate;
+      stats.fx = { from: account.currency, to: project.currency, rate };
     }
     const tz = account.timezone ?? config.timezone_name ?? project.timezone;
 
@@ -100,7 +103,7 @@ export async function runMetaSync(deps: MetaSyncDeps, integrationId: string, opt
       for (;;) {
         const page = await client.insights(token, integ.external_account_id, { since: state.since!, until: state.until!, after: state.insights_after });
         stats.pages++; progressed++;
-        const items = page.data.map(mapInsight).filter((x): x is MappedInsight => x !== null);
+        const items = page.data.map(mapInsight).filter((x): x is MappedInsight => x !== null).map((x) => convertInsight(x, rate));
         stats.skipped_invalid += page.data.length - items.length;
         for (let i = 0; i < items.length; i += 200) await upsert([], items.slice(i, i + 200));
         if (!page.next) break;
