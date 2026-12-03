@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, Archive, Mail, MessageCircle, Phone, X } from 'lucide-react';
 import { LIFECYCLE_LABEL, type CustomerMetrics } from '@/lib/crm/metrics';
 import type { Consent, CustomerRecord } from '@/lib/crm/load';
+import { describeEvent, summarizeJourney, type JourneyEvent } from '@/lib/crm/journey';
 import { normalizePhone } from '@/lib/crm/identity';
 import { isSale, itemsTotal, type Order } from '@/lib/orders';
 import { fmt, fmtPct } from '@/lib/money';
@@ -16,13 +17,14 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Notice } from '@/components/ui/input';
 
-interface Props { customer: CustomerRecord; orders: Order[]; metrics: CustomerMetrics; consentLog: { channel: string; status: string; source: string | null; created_at: string }[]; currency: string }
+interface Props { customer: CustomerRecord; orders: Order[]; metrics: CustomerMetrics; consentLog: { channel: string; status: string; source: string | null; created_at: string }[]; journey: JourneyEvent[]; currency: string }
 const SOURCES = ['Customer asked me directly', 'Opted in at checkout', 'Signed up on my website', 'Imported from my own consented list'];
 const label = (c: Consent) => (c === 'subscribed' ? 'Subscribed' : c === 'unsubscribed' ? 'Unsubscribed' : 'Not asked');
 const addrLine = (a: Record<string, string>) => [a.address_1, a.address_2, a.city, a.state, a.postcode, a.country].filter(Boolean).join(', ');
 const fdate = (s: string) => new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const fdt = (s: string) => (s.length > 10 ? new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : fdate(s));
 
-export function ProfileClient({ customer: c, orders, metrics: m, consentLog, currency }: Props) {
+export function ProfileClient({ customer: c, orders, metrics: m, consentLog, journey, currency }: Props) {
   const router = useRouter();
   const { href } = useProject();
   const toast = useToast();
@@ -49,6 +51,7 @@ export function ProfileClient({ customer: c, orders, metrics: m, consentLog, cur
     if (await patch({ [`${k}_marketing_consent`]: ask.to, [`${k}_consent_source`]: ask.to === 'subscribed' ? `owner: ${source}` : 'owner: withdrawn' }, ask.to === 'subscribed' ? 'Marketing consent recorded.' : 'Marketing stopped for this customer.')) setAsk(null);
   });
 
+  const js = summarizeJourney(journey);
   const events = [
     ...orders.flatMap((o) => [
       { at: o.order_date, text: `Placed order ${o.order_ref} for ${fmt(itemsTotal(o) - o.discount + o.shipping_charged, currency)}` },
@@ -56,6 +59,7 @@ export function ProfileClient({ customer: c, orders, metrics: m, consentLog, cur
       ...(o.status === 'cancelled' ? [{ at: o.order_date, text: `Order ${o.order_ref} was cancelled` }] : []), ...(o.status === 'rto' ? [{ at: o.order_date, text: `Order ${o.order_ref} came back undelivered (RTO)` }] : []),
       ...(o.refund_amount > 0 ? [{ at: o.order_date, text: `Refunded ${fmt(o.refund_amount, currency)} on order ${o.order_ref}` }] : []),
     ]),
+    ...journey.flatMap((e) => { const t = describeEvent(e, currency); return t ? [{ at: e.occurred_at, text: t }] : []; }),
     { at: c.created_at.slice(0, 10), text: 'Added to your customer list' },
   ].sort((a, b) => b.at.localeCompare(a.at));
 
@@ -140,8 +144,14 @@ export function ProfileClient({ customer: c, orders, metrics: m, consentLog, cur
               <td className="p-3 text-right">{fmt(itemsTotal(o) - o.discount + o.shipping_charged, currency)}</td><td className="p-3 text-right">{o.refund_amount ? fmt(o.refund_amount, currency) : '–'}</td></tr>)}</tbody></table>)}</Card>
 
       <Card className="space-y-3"><h2 className="font-medium">Customer journey</h2>
-        <ol className="space-y-2 border-l border-champagne pl-4 text-sm">{events.map((e, i) => <li key={i} className="relative"><span aria-hidden className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-brown" /><span className="text-xs text-charcoal/60">{fdate(e.at)}</span><br />{e.text}</li>)}</ol>
-        <p className="text-xs text-charcoal/60">This timeline is built from the customer's orders. Website visits and cart activity will appear here once website tracking is set up.</p></Card>
+        {js.firstVisit ? (
+          <dl className="grid grid-cols-[10rem_1fr] gap-y-1 rounded-lg border border-champagne p-3 text-sm">
+            <dt className="text-charcoal/60">First recorded visit</dt><dd>{fdt(js.firstVisit)}</dd>
+            <dt className="text-charcoal/60">Traffic source</dt><dd>{js.firstSource}</dd>
+            <dt className="text-charcoal/60">Activity recorded</dt><dd>{js.sessions} visit{js.sessions === 1 ? '' : 's'}, {js.pageViews} page view{js.pageViews === 1 ? '' : 's'}, {js.productViews} product view{js.productViews === 1 ? '' : 's'}, {js.addToCart} add to cart, {js.checkouts} checkout{js.checkouts === 1 ? '' : 's'} started{js.abandoned ? `, ${js.abandoned} left without buying` : ''}</dd>
+          </dl>) : <p className="text-sm text-charcoal/60">No website activity is linked to this customer yet. It appears after tracking is installed and they buy from the same browser.</p>}
+        <ol className="space-y-2 border-l border-champagne pl-4 text-sm">{events.map((e, i) => <li key={i} className="relative"><span aria-hidden className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-brown" /><span className="text-xs text-charcoal/60">{fdt(e.at)}</span><br />{e.text}</li>)}</ol>
+        <p className="text-xs text-charcoal/60">Orders, payments and refunds come from your store. Website activity is recorded by the tracking script and is linked to this customer only when a purchase from the same browser is verified, so it never includes visits from other devices. Email and WhatsApp messages will appear here once those channels are connected.</p></Card>
     </div>
   );
 }

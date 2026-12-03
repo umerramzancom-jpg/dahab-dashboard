@@ -35,5 +35,6 @@ export async function GET(req: Request) {
     const r = await svc.sync({ integrationId: i.id, trigger: 'cron', budgetMs: Math.min(left - 4_000, 40_000) });
     out.ran++; out[r.status === 'success' ? 'success' : r.status === 'partial' ? 'partial' : r.status === 'locked' ? 'locked' : 'error']++;
   }
-  return NextResponse.json(out);
+  const { data: purged } = await admin.rpc('track_purge');                // retention: drop journey events older than each store's setting (no-op before migration 0014)
+  return NextResponse.json({ ...out, trackingEventsPurged: typeof purged === 'number' ? purged : 0 });
 }

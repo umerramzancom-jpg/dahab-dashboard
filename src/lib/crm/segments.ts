@@ -7,18 +7,18 @@ import { isSale, type Order, type ProfitOptions } from '../orders.ts';
 export interface CustomerFacts {
   id: string; archived: boolean; totalOrders: number; successfulOrders: number; totalSpend: number; totalProfit: number; aov: number | null; refundCount: number;
   daysSinceLastOrder: number | null; lastOrderDate: string | null; firstOrderDate: string | null; firstOrderDaysAgo: number | null; city: string; products: string[]; statuses: string[];
-  acquisition: string | null; emailConsent: string; whatsappConsent: string; tags: string[];
+  acquisition: string | null; abandoned: boolean; emailConsent: string; whatsappConsent: string; tags: string[];
 }
 export interface FactSource { id: string; deleted_at: string | null; city: string | null; acquisition_source: string | null; email_marketing_consent: string; whatsapp_marketing_consent: string; tags: string[] }
 
-export function factsFor(c: FactSource, orders: Order[], opt: ProfitOptions, today: string, m?: CustomerMetrics): CustomerFacts {
+export function factsFor(c: FactSource, orders: Order[], opt: ProfitOptions, today: string, m?: CustomerMetrics, abandoned = false): CustomerFacts {
   const x = m ?? customerMetrics(orders, opt, today);
   const first = orders.map((o) => o.order_date).sort()[0] ?? null;
   return {
     id: c.id, archived: !!c.deleted_at, totalOrders: x.totalOrders, successfulOrders: x.successfulOrders, totalSpend: x.netRevenue, totalProfit: x.profit, aov: x.aov, refundCount: x.refundedOrders,
     daysSinceLastOrder: x.daysSinceLastOrder, lastOrderDate: x.lastOrderDate, firstOrderDate: first, firstOrderDaysAgo: first ? Math.max(0, Math.round((Date.parse(today) - Date.parse(first)) / 86400000)) : null,
     city: (c.city ?? '').trim().toLowerCase(), products: [...new Set(orders.filter(isSale).flatMap((o) => o.items.map((i) => i.product_name.trim().toLowerCase())))],
-    statuses: [...new Set(orders.map((o) => o.status))], acquisition: c.acquisition_source?.trim().toLowerCase() || null,
+    statuses: [...new Set(orders.map((o) => o.status))], acquisition: c.acquisition_source?.trim().toLowerCase() || null, abandoned,
     emailConsent: c.email_marketing_consent, whatsappConsent: c.whatsapp_marketing_consent, tags: c.tags.map((t) => t.toLowerCase()),
   };
 }
@@ -34,7 +34,7 @@ export const FIELDS: Record<string, { label: string; kind: Kind; choices?: { val
   days_since_last_order: { label: 'Days since last order', kind: 'number' }, last_order_date: { label: 'Last order date', kind: 'date' }, first_order_date: { label: 'First order date', kind: 'date' },
   city: { label: 'City', kind: 'text' }, purchased_product: { label: 'Purchased product', kind: 'set', note: 'Product name (successful orders only)' },
   order_status: { label: 'Has an order with status', kind: 'choice', choices: ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled', 'returned', 'rto'].map((v) => ({ value: v, label: v })) },
-  acquisition_channel: { label: 'Acquisition channel', kind: 'text', note: 'Filled once website tracking is installed' },
+  acquisition_channel: { label: 'Acquisition channel', kind: 'text', note: 'Source of the first tracked visit, e.g. facebook, google.com, direct' },
   email_consent: { label: 'Email marketing', kind: 'choice', choices: [{ value: 'subscribed', label: 'Subscribed' }, { value: 'unsubscribed', label: 'Unsubscribed' }, { value: 'unknown', label: 'Not asked' }] },
   whatsapp_consent: { label: 'WhatsApp marketing', kind: 'choice', choices: [{ value: 'subscribed', label: 'Subscribed' }, { value: 'unsubscribed', label: 'Unsubscribed' }, { value: 'unknown', label: 'Not asked' }] },
   tag: { label: 'Tag', kind: 'set' },
@@ -97,7 +97,7 @@ export const DEFAULT_SEGMENTS: DefaultSegment[] = [
   { key: 'inactive', name: 'Inactive customers', rule: `Bought before, but no successful order in the last ${INACTIVE_DAYS} days`, available: true },
   { key: 'lost', name: 'Lost customers', rule: `No successful order for more than ${LOST_DAYS} days`, available: true },
   { key: 'refunds', name: 'Customers with refunds', rule: 'At least one order with a refund', available: true },
-  { key: 'abandoned_cart', name: 'Customers with abandoned carts', rule: 'Started checkout without buying', available: false, unavailableReason: 'Needs website tracking, which is not installed yet' },
+  { key: 'abandoned_cart', name: 'Customers with abandoned carts', rule: 'Started checkout in the last 30 days and has not bought since', available: false, unavailableReason: 'Needs website tracking: set it up under Customers, Tracking' },
 ];
 const topCut = (values: number[], share: number) => { if (values.length === 0) return Infinity; const s = [...values].sort((a, b) => b - a); return s[Math.max(0, Math.ceil(values.length * share) - 1)]; };
 
@@ -116,6 +116,7 @@ export function defaultMembers(facts: CustomerFacts[]): Map<string, Set<string>>
     inactive: (f) => f.successfulOrders >= 1 && f.daysSinceLastOrder !== null && f.daysSinceLastOrder > INACTIVE_DAYS,
     lost: (f) => f.successfulOrders >= 1 && f.daysSinceLastOrder !== null && f.daysSinceLastOrder > LOST_DAYS,
     refunds: (f) => f.refundCount > 0,
+    abandoned_cart: (f) => f.abandoned,
   };
   const out = new Map<string, Set<string>>();
   for (const [k, fn] of Object.entries(rule)) out.set(k, new Set(live.filter(fn).map((f) => f.id)));

@@ -185,3 +185,23 @@ Not in this release (planned in `docs/CRM_PLAN.md`): segments, the dashboard Cus
 2. Redeploy to Production. **Customers → Segments** lists the default segments (new, first-time, returning, VIP, high-value, at-risk, inactive, lost, refunds) and lets you build custom AND/OR segments. Segments are computed live from your orders, so they always stay current.
 3. The dashboard has a **Customer intelligence** section. It stays empty until orders are linked to customers (migration 0012 plus a **Full re-sync**).
 4. Definitions: lifetime value is observed net revenue per customer to date (not a forecast). CAC is estimated: ad spend in the period divided by new customers. Abandoned-cart segments, acquisition-channel revenue and campaign revenue need Phases 3-5 and are shown as unavailable.
+
+## Website tracking and customer journey, Phase 3 (migration 0014)
+
+1. Run `supabase/migrations/0014_tracking.sql` in the Supabase SQL editor (after 0013). It only adds tables and functions. Existing data is untouched.
+2. Redeploy to Production. No new environment variables are needed (it uses the existing service role key and `INTEGRATION_ENCRYPTION_KEY`).
+3. Open **Customers, Website tracking** and press **Set up tracking** (your WooCommerce store must be connected first). Then:
+   - **Script:** paste the shown `<script ... src=".../andaza.js" data-key="pk_...">` into the header of your WordPress site (for example with the WPCode plugin).
+   - **Cookie banner:** by default nothing is recorded until the visitor accepts. Call `Andaza.consent(true)` when they accept statistics cookies (sites using the WP Consent API work automatically). `Andaza.consent(false)` stops tracking and removes the cookie. Visitors who send Do Not Track or Global Privacy Control are never tracked.
+   - **Webhooks:** in WooCommerce, Settings, Advanced, Webhooks, add two webhooks (topics **Order created** and **Order updated**, status Active) with the delivery URL and secret shown on the page. The secret is shown once; use **Create a new secret** if you lose it.
+4. Orders now arrive in real time (signed webhooks) in addition to the scheduled sync, which stays as the safety net.
+
+How it behaves:
+- Browser events are claims from a public script. The server accepts them only from your own website, validates every field, strips query strings, rate limits, and de-duplicates by event id. They never affect revenue or profit.
+- Orders, payments and refunds come only from signed webhooks (HMAC-SHA256 checked in constant time) and the normal sync. Repeated deliveries change nothing.
+- A visitor is linked to a customer only when the order key on the thank-you page matches the one in the signed order webhook. A visitor already linked to someone is never moved. Nothing is claimed across devices.
+- Acquisition channel = source of the first tracked visit, and is set only for customers who had not bought before that visit.
+- Retention: events older than the chosen period (default 1 year) are removed by the daily cron run.
+- Abandoned-cart segment: customers who started checkout in the last 30 days and have not bought since. Anonymous visitors who never bought are not identifiable, so they are not in any list.
+
+Fixed in this release: the scheduled sync route (`/api/cron/sync`) and the new public routes are now reachable without a login cookie (the login redirect used to catch them). Check that the Vercel Cron entry and `CRON_SECRET` are set as described above.

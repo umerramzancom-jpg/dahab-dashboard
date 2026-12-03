@@ -6,6 +6,7 @@ import { customerMetrics } from '@/lib/crm/metrics';
 import { localISO } from '@/lib/dates';
 import { OPT } from '@/lib/ai/snapshot';
 import { UUID_RE } from '@/lib/project';
+import { loadJourney } from '@/lib/tracking/load';
 import { ProfileClient } from './client';
 
 export const metadata = { title: 'Customer' };
@@ -15,8 +16,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ proje
   const { project } = await loadProject(projectId);
   const { customer, consentLog } = await loadCustomer(projectId, id);
   if (!customer) notFound();
-  const { orders } = await loadOrders(projectId);
+  const [{ orders }, journey] = await Promise.all([loadOrders(projectId), loadJourney(projectId, id)]);
   const mine = orders.filter((o) => o.customer_id === id).sort((a, b) => b.order_date.localeCompare(a.order_date));
   const metrics = customerMetrics(mine, OPT, localISO(new Date(), project.timezone));
-  return <ProfileClient customer={customer} orders={mine} metrics={metrics} consentLog={consentLog} currency={project.currency} />;
+  return <ProfileClient customer={customer} orders={mine} metrics={metrics} consentLog={consentLog} journey={journey} currency={project.currency} />;
 }

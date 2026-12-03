@@ -1,7 +1,8 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
-const PUBLIC = ['/login', '/signup', '/forgot-password', '/auth'];
+// Public paths. The last four authenticate themselves (cron secret, public site key + allowed website, signed webhook) and are called by machines, not logged-in people.
+const PUBLIC = ['/login', '/signup', '/forgot-password', '/auth', '/api/cron', '/api/track', '/api/webhooks', '/andaza.js'];
 
 export async function middleware(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

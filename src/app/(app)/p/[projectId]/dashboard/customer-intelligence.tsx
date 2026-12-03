@@ -15,10 +15,10 @@ const axis = { tick: { fill: 'currentColor', fontSize: 11 }, stroke: 'currentCol
 const tag = (t: 'Observed' | 'Estimated') => <span className="ml-1 rounded-full bg-champagne/60 px-1.5 py-0.5 align-middle text-[10px] font-normal normal-case text-charcoal/70">{t}</span>;
 
 /** Customer Intelligence: the same date range, project and currency as the rest of the dashboard. Revenue and profit come from the shared profit engine. */
-export function CustomerIntelligence({ orders, from, to, opt, adSpend, currency }: { orders: Order[]; from: string; to: string; opt: ProfitOptions; adSpend: number; currency: string }) {
+export function CustomerIntelligence({ orders, from, to, opt, adSpend, currency, channels }: { orders: Order[]; from: string; to: string; opt: ProfitOptions; adSpend: number; currency: string; channels: Record<string, string> }) {
   const { href } = useProject();
   const linkedAny = useMemo(() => orders.some((o) => o.customer_id), [orders]);
-  const r = useMemo(() => customerIntelligence(orders, { from, to }, opt, adSpend), [orders, from, to, opt, adSpend]);
+  const r = useMemo(() => customerIntelligence(orders, { from, to }, opt, adSpend, channels), [orders, from, to, opt, adSpend, channels]);
   const trend = useMemo(() => r.trend.map((t) => ({ ...t, label: t.month })), [r.trend]);
 
   if (!linkedAny) return (
@@ -49,12 +49,17 @@ export function CustomerIntelligence({ orders, from, to, opt, adSpend, currency 
             <table className="w-full min-w-[320px] text-sm"><thead className="border-b border-champagne text-left text-xs text-brown"><tr><th className="p-2">Type (at period end)</th><th className="p-2 text-right">Customers</th><th className="p-2 text-right">Revenue</th></tr></thead>
               <tbody>{r.bySegment.map((s) => <tr key={s.segment} className="border-b border-champagne/60 last:border-0"><td className="p-2">{LIFECYCLE_LABEL[s.segment]}</td><td className="p-2 text-right">{s.customers}</td><td className="p-2 text-right">{fmt(s.revenue, currency)}</td></tr>)}</tbody></table>)}
           <p className="p-3 pt-1 text-xs text-charcoal/60">Build your own groups under <Link className="underline" href={href('/customers/segments')}>Segments</Link>.</p></Card>
+        <Card className="overflow-x-auto p-0"><h3 className="p-3 pb-1 text-sm font-medium">Revenue by acquisition channel</h3>
+          {r.byChannel.every((c) => c.channel === 'Not tracked') ? <p className="p-3 text-sm text-charcoal/60">No channel data yet. It fills in once <Link className="underline" href={href('/tracking')}>website tracking</Link> is installed and new customers buy from a tracked visit.</p> : (
+            <table className="w-full min-w-[320px] text-sm"><thead className="border-b border-champagne text-left text-xs text-brown"><tr><th className="p-2">Source of first tracked visit</th><th className="p-2 text-right">Customers</th><th className="p-2 text-right">Revenue</th></tr></thead>
+              <tbody>{r.byChannel.map((c) => <tr key={c.channel} className="border-b border-champagne/60 last:border-0"><td className="p-2">{c.channel}</td><td className="p-2 text-right">{c.customers}</td><td className="p-2 text-right">{fmt(c.revenue, currency)}</td></tr>)}</tbody></table>)}
+          <p className="p-3 pt-1 text-xs text-charcoal/60">Observed from the browser that placed the first order. Customers who bought before tracking started show as Not tracked.</p></Card>
         <Card><h3 className="mb-2 text-sm font-medium">Refunds and cancellations by month</h3>
           <div className="h-56 w-full text-charcoal/70" role="img" aria-label="Refunds, cancelled and returned orders by month"><ResponsiveContainer width="100%" height="100%">
             <BarChart data={trend}><CartesianGrid strokeOpacity={0.15} /><XAxis dataKey="label" {...axis} /><YAxis yAxisId="n" allowDecimals={false} {...axis} width={32} /><YAxis yAxisId="m" orientation="right" {...axis} width={56} /><Tooltip {...tip} /><Legend />
               <Bar yAxisId="n" dataKey="cancelled" name="Cancelled orders" fill="#C9807A" /><Bar yAxisId="n" dataKey="returned" name="Returned / RTO" fill="#A58BB8" /><Bar yAxisId="m" dataKey="refunds" name={`Refunds (${currency})`} fill="#B5835A" /></BarChart></ResponsiveContainer></div></Card>
       </div>
-      <p className="text-xs text-charcoal/60">Not shown yet because the data does not exist yet: revenue by acquisition channel (needs website tracking) and email or WhatsApp campaign revenue (needs those channels). Nothing here is estimated unless it is marked.</p>
+      <p className="text-xs text-charcoal/60">Not shown yet because the data does not exist yet: email and WhatsApp campaign revenue (needs those channels). Nothing here is estimated unless it is marked.</p>
     </section>
   );
 }

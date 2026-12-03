@@ -31,7 +31,7 @@ Written before any CRM code, from reading the real codebase (migrations 0001-001
 |---|---|---|
 | 1 Customer database and profiles | WooCommerce keys already connected | **built in this change** |
 | 2 Segments and Customer Intelligence on the dashboard | Phase 1 | next |
-| 3 Tracking script and journey | public ingest endpoint, WooCommerce webhooks | planned |
+| 3 Tracking script and journey | public ingest endpoint, WooCommerce webhooks | done |
 | 4 Email (Resend) | Resend API key, verified sender domain | planned |
 | 5 WhatsApp Cloud API | Meta WhatsApp Business account, approved templates | planned |
 | 6 Automations | queue/cron, Phases 4 and 5 | planned |
@@ -42,11 +42,12 @@ Written before any CRM code, from reading the real codebase (migrations 0001-001
 - **Personal data.** Names, emails and phones are stored per project under the same RLS as orders. They are never sent to the AI Advisor (its summary is unchanged) and never exposed to the browser through the service role.
 - **Existing orders have no customer details.** Orders imported before this change were stored without them. A *Full re-sync* on the Integrations page re-reads orders and fills customers in. Nothing is guessed from the old free-text `customer_ref`.
 - **Consent.** Imported customers start as `unknown`, which means "do not send promotions". Consent can only become `subscribed` by an explicit, logged action.
-- **Polling, not webhooks.** WooCommerce data arrives on the existing sync schedule. Real-time webhooks arrive with Phase 3.
+- **Sync plus webhooks.** WooCommerce data arrives on the sync schedule, and in real time through signed order webhooks once tracking is set up (Phase 3).
 - **Scale.** The list loads a project's customers and orders and computes in memory like the dashboard does. Fine to tens of thousands of orders; a server-side summary is the next step if a store outgrows it.
 - **No destructive migration.** 0012 only adds tables, one nullable column, policies and functions.
 
 ## Status
 - Phase 1 (customers, identity, consent): done.
 - Phase 2 (segments, customer intelligence on the dashboard): done. Needs migration 0013.
-- Phases 3-7: not started.
+- Phase 3 (tracking script, visitor linking, signed order webhooks, journey timeline, abandoned-cart segment, acquisition channel): done. Needs migration 0014.
+- Phases 4-7: not started.

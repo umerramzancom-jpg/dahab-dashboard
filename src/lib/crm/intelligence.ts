@@ -13,11 +13,12 @@ export interface Intelligence {
   aov: number | null; customerRevenue: number; customerProfit: number; newRevenue: number; returningRevenue: number;
   cac: number | null;                                               // ESTIMATED: all ad spend in the period ÷ new customers in the period
   bySegment: { segment: Lifecycle; customers: number; revenue: number }[];
+  byChannel: { channel: string; customers: number; revenue: number }[];   // first tracked visit source; 'Not tracked' when unknown
   trend: { month: string; refunds: number; cancelled: number; returned: number; orders: number }[];
 }
 
 const monthOf = (d: string) => d.slice(0, 7);
-export function customerIntelligence(orders: Order[], range: { from: string; to: string }, opt: ProfitOptions, adSpend: number): Intelligence {
+export function customerIntelligence(orders: Order[], range: { from: string; to: string }, opt: ProfitOptions, adSpend: number, channels: Record<string, string> = {}): Intelligence {
   const { from, to } = range;
   const linked = orders.filter((o) => o.customer_id && o.order_date <= to);
   const byCustomer = new Map<string, Order[]>();
@@ -50,6 +51,12 @@ export function customerIntelligence(orders: Order[], range: { from: string; to:
     x.customers++; x.revenue += profit(periodLinked.filter((o) => o.customer_id === id), opt, 0).revenueBase;
   }
 
+  const ch = new Map<string, { customers: number; revenue: number }>();
+  for (const id of periodBuyers) {
+    const k = channels[id] || 'Not tracked', x = ch.get(k) ?? { customers: 0, revenue: 0 };
+    x.customers++; x.revenue += profit(periodLinked.filter((o) => o.customer_id === id), opt, 0).revenueBase; ch.set(k, x);
+  }
+
   // refund / cancellation trend: all orders (not only linked ones), the last six calendar months ending at the period end
   const months: string[] = [];
   for (let k = 5; k >= 0; k--) { const d = addDays(to.slice(0, 7) + '-01', 0); const [y, m] = d.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 - k, 1)); months.push(`${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}`); }
@@ -65,5 +72,6 @@ export function customerIntelligence(orders: Order[], range: { from: string; to:
     aov: periodLinkedSales ? all.revenueBase / periodLinkedSales : null, customerRevenue: all.revenueBase, customerProfit: all.contribution, newRevenue: split(true), returningRevenue: split(false),
     cac: adSpend > 0 && newCustomers > 0 ? adSpend / newCustomers : null,
     bySegment: LIFECYCLE.map((s) => ({ segment: s, ...seg.get(s)! })).filter((x) => x.customers > 0), trend,
+    byChannel: [...ch].map(([channel, v]) => ({ channel, ...v })).sort((a, b) => b.revenue - a.revenue),
   };
 }

@@ -11,3 +11,10 @@ grant execute on all functions in schema public to service_role;
 revoke insert, update, delete on integrations, sync_runs from anon, authenticated;
 revoke all on integration_secrets, rate_limits from anon, authenticated;
 do $$ begin if to_regclass('public.meta_oauth_sessions') is not null then execute 'revoke all on meta_oauth_sessions from anon, authenticated'; end if; end $$;
+do $$ begin if to_regclass('public.tracking_sites') is not null then
+  revoke all on tracking_sites, tracking_events, visitor_links, webhook_deliveries from anon, authenticated;
+  grant select (id, project_id, integration_id, public_key, allowed_hosts, enabled, consent_mode, retention_days, created_at, updated_at) on tracking_sites to authenticated;
+  grant update (enabled, consent_mode, retention_days) on tracking_sites to authenticated;
+  grant select, delete on tracking_events to authenticated;
+  grant select on visitor_links to authenticated;
+end if; end $$;

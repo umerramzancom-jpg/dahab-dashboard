@@ -133,6 +133,9 @@ import { customerIntelligence } from '../src/lib/crm/intelligence.ts';
   assert.equal(r.bySegment.reduce((s, x) => s + x.customers, 0), 3, 'every buyer in the period is in exactly one type');
   assert.equal(r.bySegment.reduce((s, x) => s + x.revenue, 0), r.customerRevenue, 'type revenue adds up to customer revenue');
   assert.equal(r.trend.length, 6); assert.equal(r.trend[5].month, '2026-11'); assert.equal(r.trend[5].cancelled, 1); assert.equal(r.trend[4].refunds, 200, 'refunds by month, from real orders');
+  const ch = customerIntelligence(orders, range, OPT, 3000, { A: 'facebook', B: 'facebook' });
+  assert.deepEqual(ch.byChannel.map((c) => [c.channel, c.customers, c.revenue]), [['facebook', 2, 5000], ['Not tracked', 1, 1000]], 'revenue by channel; customers with no tracked source are shown as Not tracked, never guessed');
+  assert.equal(ch.byChannel.reduce((s, c) => s + c.revenue, 0), ch.customerRevenue, 'channels add up to customer revenue');
   function intelWithoutSpend() { return customerIntelligence(orders, range, OPT, 0).cac; }
   // nothing linked yet (before the first re-sync): everything is zero/null, not invented
   const none = customerIntelligence(orders.map((x) => ({ ...x, customer_id: null })), range, OPT, 3000);

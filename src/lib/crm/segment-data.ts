@@ -14,9 +14,9 @@ export async function loadCustomSegments(projectId: string): Promise<{ segments:
 }
 
 /** Everything the segment screens need: each customer's facts, and who is in which segment (default keys and `custom:<id>`). */
-export function segmentMembership(customers: CustomerRecord[], orders: Order[], custom: CustomSegment[], today: string) {
+export function segmentMembership(customers: CustomerRecord[], orders: Order[], custom: CustomSegment[], today: string, abandoned: Set<string> = new Set()) {
   const by = groupByCustomer(orders);
-  const facts: CustomerFacts[] = customers.map((c) => factsFor(c, by.get(c.id) ?? [], OPT, today, customerMetrics(by.get(c.id) ?? [], OPT, today)));
+  const facts: CustomerFacts[] = customers.map((c) => factsFor(c, by.get(c.id) ?? [], OPT, today, customerMetrics(by.get(c.id) ?? [], OPT, today), abandoned.has(c.id)));
   const members = defaultMembers(facts);
   for (const s of custom) members.set(`custom:${s.id}`, customMembers({ match: s.match, rules: s.rules }, facts));
   return { facts, members };
