@@ -47,7 +47,7 @@ export function createIntegrationService(deps: ServiceDeps) {
     if (!data) {
       // Diagnose without leaking anything: does the admin client see ANY project? If not, it is not bypassing Row Level Security (wrong key type).
       const { count } = await admin.from('projects').select('id', { count: 'exact', head: true });
-      if (!count) throw new ServiceError('server_error', 'Project not found. The server cannot see any projects, which means its service-role key is not the real service_role secret of this Supabase project (a publishable or anon key will not work). Fix the key in the server environment and redeploy.', 500);
+      if (!count) throw new ServiceError('server_error', 'Project not found. The server cannot see any projects, which means its service-role key is not the real secret (admin) key of this Supabase project (a publishable or anon key will not work). Fix the key in the server environment and redeploy.', 500);
       throw new ServiceError('not_found', 'Project not found for the account you are signed in with. Sign out, sign in again, and open the project from the Projects list.', 404);
     }
     return data as { id: string; user_id: string; currency: string; timezone: string };
