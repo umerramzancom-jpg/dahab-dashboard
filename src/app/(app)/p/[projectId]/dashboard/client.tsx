@@ -18,6 +18,7 @@ import { DateFilter } from '@/components/date-filter';
 import { Metric } from '@/components/metric';
 import { useProject } from '@/components/project-context';
 import { PlannerPanel } from './planner-panel';
+import { CustomerIntelligence } from './customer-intelligence';
 import type { ProductWithCosts } from '@/lib/load';
 import type { GlobalCost, Targets } from '@/lib/global-costs';
 
@@ -102,6 +103,8 @@ export function DashboardClient({ products, globals, targets, needsMigration, cu
 
       <PlannerPanel currency={currency} orders={orders} from={range.from} to={range.to} opt={OPT} adSpend={att.spend} attributedValue={att.value} attributedPurchases={att.purchases}
         products={products} globals={globals} targets={targets} byCampaign={d.byCampaign} needsMigration={needsMigration} />
+
+      <CustomerIntelligence orders={orders} from={range.from} to={range.to} opt={OPT} adSpend={att.spend} currency={currency} />
 
       <h2 className="font-medium">Campaign performance comparison</h2>
       {camps.length === 0 ? <Card><p className="text-sm text-charcoal/60">No campaign spend or tagged orders in this period.</p></Card> : (

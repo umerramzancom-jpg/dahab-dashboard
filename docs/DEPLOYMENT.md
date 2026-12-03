@@ -178,3 +178,10 @@ Replicate needs billing credit on the account. How it behaves:
 How people are recognised (per store, never across stores): a WooCommerce account id first, then the billing email (case-insensitive), then the phone number. A phone match is ignored when that customer already has a *different* email, so a shared phone never merges two people. Nothing is ever merged by name. Imported customers start with marketing consent **Not asked**; only the owner can change it, every change is logged, and promotions are only ever allowed for **Subscribed**.
 
 Not in this release (planned in `docs/CRM_PLAN.md`): segments, the dashboard Customer Intelligence section, website tracking, email, WhatsApp, automations and attribution.
+
+## Customers / CRM, Phase 2 (migration 0013)
+
+1. Run `supabase/migrations/0013_segments.sql` in the Supabase SQL editor (after 0012). It only adds the `customer_segments` table. Existing data is untouched.
+2. Redeploy to Production. **Customers → Segments** lists the default segments (new, first-time, returning, VIP, high-value, at-risk, inactive, lost, refunds) and lets you build custom AND/OR segments. Segments are computed live from your orders, so they always stay current.
+3. The dashboard has a **Customer intelligence** section. It stays empty until orders are linked to customers (migration 0012 plus a **Full re-sync**).
+4. Definitions: lifetime value is observed net revenue per customer to date (not a forecast). CAC is estimated: ad spend in the period divided by new customers. Abandoned-cart segments, acquisition-channel revenue and campaign revenue need Phases 3-5 and are shown as unavailable.

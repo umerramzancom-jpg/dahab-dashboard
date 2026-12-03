@@ -45,3 +45,8 @@ Written before any CRM code, from reading the real codebase (migrations 0001-001
 - **Polling, not webhooks.** WooCommerce data arrives on the existing sync schedule. Real-time webhooks arrive with Phase 3.
 - **Scale.** The list loads a project's customers and orders and computes in memory like the dashboard does. Fine to tens of thousands of orders; a server-side summary is the next step if a store outgrows it.
 - **No destructive migration.** 0012 only adds tables, one nullable column, policies and functions.
+
+## Status
+- Phase 1 (customers, identity, consent): done.
+- Phase 2 (segments, customer intelligence on the dashboard): done. Needs migration 0013.
+- Phases 3-7: not started.

@@ -19,27 +19,27 @@ import { Input, Notice } from '@/components/ui/input';
 
 export interface CustomerRow {
   id: string; name: string | null; email: string | null; phone: string | null; city: string | null; source: string; tags: string[]; emailConsent: string; whatsappConsent: string;
-  archived: boolean; createdAt: string; emailNorm: string | null; phoneNorm: string | null; orders: number; sales: number; netRevenue: number; profit: number; lastOrder: string | null; lifecycle: Lifecycle;
+  archived: boolean; createdAt: string; emailNorm: string | null; phoneNorm: string | null; segs: string[]; orders: number; sales: number; netRevenue: number; profit: number; lastOrder: string | null; lifecycle: Lifecycle;
 }
-interface Props { userId: string; projectId: string; currency: string; rows: CustomerRow[]; needsMigration: boolean; error: string | null; hasStore: boolean }
+interface Props { userId: string; projectId: string; currency: string; rows: CustomerRow[]; needsMigration: boolean; error: string | null; hasStore: boolean; segments: { key: string; name: string }[]; initialSegment: string }
 type Sort = 'recent' | 'name' | 'orders' | 'revenue' | 'profit' | 'last';
 const PAGE = 25;
 const consentLabel = (c: string) => (c === 'subscribed' ? 'Subscribed' : c === 'unsubscribed' ? 'Unsubscribed' : 'Not asked');
 const sel = 'h-10 rounded-md border border-champagne bg-cream px-2 text-sm';
 
-export function CustomersClient({ userId, projectId, currency, rows, needsMigration, error, hasStore }: Props) {
+export function CustomersClient({ userId, projectId, currency, rows, needsMigration, error, hasStore, segments, initialSegment }: Props) {
   const router = useRouter();
   const { href } = useProject();
   const toast = useToast();
   const [q, setQ] = useState(''), [life, setLife] = useState<'all' | Lifecycle>('all'), [consent, setConsent] = useState('all'), [tag, setTag] = useState('all'), [view, setView] = useState<'active' | 'archived'>('active');
-  const [sort, setSort] = useState<Sort>('recent'), [page, setPage] = useState(0), [picked, setPicked] = useState<Set<string>>(new Set());
+  const [seg, setSeg] = useState(initialSegment), [sort, setSort] = useState<Sort>('recent'), [page, setPage] = useState(0), [picked, setPicked] = useState<Set<string>>(new Set());
   const [tagInput, setTagInput] = useState(''), [importing, setImporting] = useState(false), [msg, setMsg] = useState<string | null>(null);
 
   const tags = useMemo(() => [...new Set(rows.flatMap((r) => r.tags))].sort(), [rows]);
   const list = useMemo(() => {
     const s = q.trim().toLowerCase(), digits = s.replace(/\D/g, '');
     const f = rows.filter((r) => (view === 'archived') === r.archived
-      && (life === 'all' || r.lifecycle === life) && (tag === 'all' || r.tags.includes(tag))
+      && (seg === 'all' || r.segs.includes(seg)) && (life === 'all' || r.lifecycle === life) && (tag === 'all' || r.tags.includes(tag))
       && (consent === 'all' || (consent === 'email' ? r.emailConsent === 'subscribed' : consent === 'whatsapp' ? r.whatsappConsent === 'subscribed' : r.emailConsent !== 'subscribed' && r.whatsappConsent !== 'subscribed'))
       && (!s || `${r.name ?? ''} ${r.email ?? ''} ${r.city ?? ''}`.toLowerCase().includes(s) || (digits.length >= 4 && (r.phone ?? '').replace(/\D/g, '').includes(digits))));
     const cmp: Record<Sort, (a: CustomerRow, b: CustomerRow) => number> = {
@@ -47,7 +47,7 @@ export function CustomersClient({ userId, projectId, currency, rows, needsMigrat
       orders: (a, b) => b.orders - a.orders, revenue: (a, b) => b.netRevenue - a.netRevenue, profit: (a, b) => b.profit - a.profit, last: (a, b) => (b.lastOrder ?? '').localeCompare(a.lastOrder ?? ''),
     };
     return f.sort(cmp[sort]);
-  }, [rows, q, life, consent, tag, view, sort]);
+  }, [rows, q, life, consent, tag, view, sort, seg]);
   const pages = Math.max(1, Math.ceil(list.length / PAGE)), cur = Math.min(page, pages - 1), shown = list.slice(cur * PAGE, cur * PAGE + PAGE);
   const allShown = shown.length > 0 && shown.every((r) => picked.has(r.id));
   const reset = () => setPage(0);
@@ -78,7 +78,7 @@ export function CustomersClient({ userId, projectId, currency, rows, needsMigrat
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="font-serif text-3xl text-brown">Customers</h1>
           <p className="mt-1 text-sm text-charcoal/70">{active.length} {active.length === 1 ? 'customer' : 'customers'}. Revenue and profit use the same calculations as your dashboard.</p></div>
-        <div className="flex gap-2"><Button variant="outline" onClick={() => setImporting((v) => !v)}><Upload size={16} />Import CSV</Button><Button variant="outline" onClick={exportCsv} disabled={list.length === 0}><Download size={16} />Export CSV</Button></div>
+        <div className="flex gap-2"><Link href={href('/customers/segments')} className="inline-flex h-10 items-center rounded-md border border-champagne bg-cream px-4 text-sm font-medium hover:bg-champagne/40">Segments</Link><Button variant="outline" onClick={() => setImporting((v) => !v)}><Upload size={16} />Import CSV</Button><Button variant="outline" onClick={exportCsv} disabled={list.length === 0}><Download size={16} />Export CSV</Button></div>
       </div>
       {(error || msg) && <Notice kind="error">{error ?? msg}</Notice>}
       {importing && <ImportPanel userId={userId} projectId={projectId} rows={rows} onClose={() => setImporting(false)} onDone={() => { setImporting(false); router.refresh(); }} />}
@@ -91,6 +91,7 @@ export function CustomersClient({ userId, projectId, currency, rows, needsMigrat
       ) : (<>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative"><Search size={15} className="pointer-events-none absolute left-3 top-3 text-charcoal/40" /><Input className="w-64 max-w-full pl-9" aria-label="Search customers" placeholder="Search name, email, phone, city" value={q} onChange={(e) => { setQ(e.target.value); reset(); }} /></div>
+          <select aria-label="Segment" className={sel} value={seg} onChange={(e) => { setSeg(e.target.value); reset(); }}>{segments.map((o) => <option key={o.key} value={o.key}>{o.name}</option>)}</select>
           <select aria-label="Customer type" className={sel} value={life} onChange={(e) => { setLife(e.target.value as 'all' | Lifecycle); reset(); }}><option value="all">All types</option>{LIFECYCLE.map((l) => <option key={l} value={l}>{LIFECYCLE_LABEL[l]}</option>)}</select>
           <select aria-label="Marketing consent" className={sel} value={consent} onChange={(e) => { setConsent(e.target.value); reset(); }}><option value="all">Any consent</option><option value="email">Email subscribed</option><option value="whatsapp">WhatsApp subscribed</option><option value="none">No marketing consent</option></select>
           {tags.length > 0 && <select aria-label="Tag" className={sel} value={tag} onChange={(e) => { setTag(e.target.value); reset(); }}><option value="all">All tags</option>{tags.map((t) => <option key={t} value={t}>{t}</option>)}</select>}

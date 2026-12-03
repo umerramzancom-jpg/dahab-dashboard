@@ -13,6 +13,7 @@
 \i supabase/migrations/0010_global_costs.sql
 \i supabase/migrations/0011_meta_ads.sql
 \i supabase/migrations/0012_customers.sql
+\i supabase/migrations/0013_segments.sql
 \i tests/api/after-migrations.sql
 
 insert into auth.users (id, email, raw_user_meta_data) values
@@ -130,5 +131,24 @@ do $$ declare blocked boolean; begin
   blocked := false; begin insert into customers (user_id, project_id, source, name) values (auth.uid(), '11111111-0000-0000-0000-00000000000a', 'manual', 'intruder'); exception when others then blocked := true; end; assert blocked, 'B cannot add customers to A''s project';
   update customers set tags = array['hack']; assert (select count(*) from customers where tags = array['hack']) = 0, 'B updates nothing';
 end $$;
+-- ============ 4. custom segments ============
+set role authenticated; set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-00000000000a';
+do $$ declare blocked boolean; begin
+  insert into customer_segments (id, user_id, project_id, name, match, rules) values ('f0000000-0000-0000-0000-000000000001', auth.uid(), '11111111-0000-0000-0000-00000000000a', ' Big spenders ', 'all', '[{"field":"total_spend","op":"gte","value":10000}]');
+  assert (select name from customer_segments where id = 'f0000000-0000-0000-0000-000000000001') = 'Big spenders', 'name is trimmed';
+  blocked := false; begin insert into customer_segments (user_id, project_id, name, rules) values (auth.uid(), '11111111-0000-0000-0000-00000000000a', 'big SPENDERS', '[{"a":1}]'); exception when others then blocked := true; end; assert blocked, 'duplicate names (any case) rejected';
+  blocked := false; begin insert into customer_segments (user_id, project_id, name, rules) values (auth.uid(), '11111111-0000-0000-0000-00000000000a', 'Empty', '[]'); exception when others then blocked := true; end; assert blocked, 'a segment needs at least one rule';
+  blocked := false; begin insert into customer_segments (user_id, project_id, name, rules) values (auth.uid(), '11111111-0000-0000-0000-00000000000a', 'Bad', '{"a":1}'); exception when others then blocked := true; end; assert blocked, 'rules must be a list';
+  blocked := false; begin insert into customer_segments (user_id, project_id, name, rules) values (auth.uid(), '22222222-0000-0000-0000-00000000000b', 'Not mine', '[{"a":1}]'); exception when others then blocked := true; end; assert blocked, 'cannot create in another user''s project';
+  blocked := false; begin update customer_segments set project_id = '11111111-0000-0000-0000-0000000000a2' where name = 'Big spenders'; exception when others then blocked := true; end; assert blocked, 'cannot be moved to another project';
+  for i in 1..49 loop insert into customer_segments (user_id, project_id, name, rules) values (auth.uid(), '11111111-0000-0000-0000-00000000000a', 'S' || i, '[{"a":1}]'); end loop;
+  blocked := false; begin insert into customer_segments (user_id, project_id, name, rules) values (auth.uid(), '11111111-0000-0000-0000-00000000000a', 'One too many', '[{"a":1}]'); exception when others then blocked := true; end; assert blocked, 'limit of 50 per project';
+end $$;
+reset role; set role authenticated; set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-00000000000b';
+do $$ begin
+  assert (select count(*) from customer_segments) = 0, 'B sees none of A''s segments';
+  update customer_segments set name = 'hacked'; delete from customer_segments;
+end $$;
 reset role;
+select count(*) as segments_left from customer_segments;
 select 'CRM TESTS PASSED' as result;

@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils';
-export function Metric({ label, value, help, tone }: { label: string; value: string; help?: string; tone?: 'good' | 'bad' | 'warn' }) {
+export function Metric({ label, value, help, tone }: { label: string; value: string; help?: React.ReactNode; tone?: 'good' | 'bad' | 'warn' }) {
   return (
     <div className="rounded-lg border border-champagne bg-cream p-4">
       <p className="text-xs uppercase tracking-wide text-brown">{label}</p>
