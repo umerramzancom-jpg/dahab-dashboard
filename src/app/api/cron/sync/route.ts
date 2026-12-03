@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { resolveWooConfig } from '@/lib/integrations/config';
+import { resolveMetaConfig } from '@/lib/integrations/meta-config';
 import { adminClient } from '@/lib/server/admin';
 import { integrationEnvStatus } from '@/lib/server/env';
 import { integrationService } from '@/lib/server/integrations';
@@ -21,11 +22,11 @@ export async function GET(req: Request) {
 
   const started = Date.now(), total = 52_000;
   const admin = adminClient(), svc = integrationService();
-  const { data } = await admin.from('integrations').select('id,status,config,sync_state,last_sync_at').eq('status', 'connected').order('last_sync_at', { ascending: true, nullsFirst: true }).limit(200);
+  const { data } = await admin.from('integrations').select('id,provider,status,config,sync_state,last_sync_at').eq('status', 'connected').order('last_sync_at', { ascending: true, nullsFirst: true }).limit(200);
   const due = (data ?? []).filter((i) => {
-    const paused = ['products', 'orders'].includes((i.sync_state as { phase?: string } | null)?.phase ?? '');
+    const paused = ['products', 'orders', 'campaigns', 'insights'].includes((i.sync_state as { phase?: string } | null)?.phase ?? '');
     if (paused || !i.last_sync_at) return true;
-    return Date.now() - new Date(i.last_sync_at).getTime() >= resolveWooConfig(i.config).sync_interval_hours * 3_600_000 - 60_000;
+    return Date.now() - new Date(i.last_sync_at).getTime() >= (i.provider === 'meta_ads' ? resolveMetaConfig(i.config) : resolveWooConfig(i.config)).sync_interval_hours * 3_600_000 - 60_000;
   });
   const out = { due: due.length, ran: 0, success: 0, partial: 0, error: 0, locked: 0, skippedForTime: 0 };
   for (const i of due) {

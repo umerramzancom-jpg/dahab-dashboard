@@ -1,17 +1,20 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, History, KeyRound, Link2Off, RefreshCw, Settings2, Store } from 'lucide-react';
+import { CheckCircle2, History, KeyRound, Link2Off, Megaphone, RefreshCw, Settings2, Store } from 'lucide-react';
 import { DEFAULT_STATUS_MAP, resolveWooConfig, type StatusRule } from '@/lib/integrations/config';
-import { STATUS_TEXT, formatWhen, type IntegrationView, type RunView } from '@/lib/integrations/view';
+import { PROVIDER_TEXT, STATUS_TEXT, formatWhen, tokenState, type IntegrationView, type RunView } from '@/lib/integrations/view';
+import { resolveMetaConfig } from '@/lib/integrations/meta-config';
 import type { SyncResult } from '@/lib/integrations/sync-engine';
+import type { MetaSyncResult } from '@/lib/integrations/meta-sync';
 import { ORDER_STATUSES } from '@/lib/orders';
 import { fmtNum } from '@/lib/money';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field, Input, Notice } from '@/components/ui/input';
 
-interface Props { projectId: string; currency: string; timezone: string; ready: boolean; missing: string[]; cronConfigured: boolean; integrations: IntegrationView[]; runs: RunView[]; error: string | null }
+type AnySync = SyncResult | MetaSyncResult;
+interface Props { projectId: string; currency: string; timezone: string; ready: boolean; missing: string[]; cronConfigured: boolean; metaConfigured: boolean; metaSession?: string; metaError?: string; integrations: IntegrationView[]; runs: RunView[]; error: string | null }
 class ApiError extends Error { code?: string; constructor(m: string, code?: string) { super(m); this.code = code; } }
 async function api<T>(path: string, body: unknown): Promise<T> {
   const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -23,21 +26,30 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const sel = 'h-9 rounded-md border border-champagne bg-cream px-2 text-sm';
 
 /** Runs sync requests until the sync is complete (each request works for ~40s and reports progress). */
-async function syncLoop(id: string, mode: 'incremental' | 'full', progress: (t: string) => void): Promise<SyncResult> {
-  let totals = { orders: 0, products: 0 }, locked = 0, last: SyncResult | null = null;
+async function syncLoop(id: string, mode: 'incremental' | 'full', progress: (t: string) => void): Promise<AnySync> {
+  let totals = { orders: 0, products: 0, days: 0, campaigns: 0 }, locked = 0, last: AnySync | null = null;
   for (let i = 0; i < 80; i++) {
-    const r = await api<SyncResult>(`/api/integrations/${id}/sync`, { mode: i === 0 ? mode : 'incremental' });   // later calls resume the paused run
+    const r = await api<AnySync>(`/api/integrations/${id}/sync`, { mode: i === 0 ? mode : 'incremental' });   // later calls resume the paused run
     last = r;
     if (r.status === 'locked') { if (++locked > 5) return r; progress('Another sync is already running… waiting'); await sleep(3000); continue; }
-    totals = { orders: totals.orders + (r.stats?.orders?.inserted ?? 0) + (r.stats?.orders?.updated ?? 0), products: totals.products + (r.stats?.products?.inserted ?? 0) + (r.stats?.products?.updated ?? 0) };
-    progress(`Syncing… ${totals.products} products and ${totals.orders} orders processed so far`);
+    const w = r.stats as Partial<SyncResult['stats']>, m = r.stats as Partial<MetaSyncResult['stats']>;
+    totals = { orders: totals.orders + (w.orders?.inserted ?? 0) + (w.orders?.updated ?? 0), products: totals.products + (w.products?.inserted ?? 0) + (w.products?.updated ?? 0),
+      days: totals.days + (m.metrics?.inserted ?? 0) + (m.metrics?.updated ?? 0), campaigns: totals.campaigns + (m.campaigns?.inserted ?? 0) + (m.campaigns?.updated ?? 0) };
+    progress(m.metrics ? `Syncing… ${totals.campaigns} campaigns and ${totals.days} daily rows processed so far` : `Syncing… ${totals.products} products and ${totals.orders} orders processed so far`);
     if (r.done) return r;
   }
   return last!;
 }
-const summary = (r: SyncResult) => {
-  const o = r.stats?.orders;
-  const parts = [`${r.stats?.products?.inserted ?? 0} new products`, `${o?.inserted ?? 0} new orders`, `${o?.updated ?? 0} orders updated`];
+const summary = (r: AnySync) => {
+  const m = r.stats as Partial<MetaSyncResult['stats']>;
+  if (m.metrics) {
+    const parts = [`${m.campaigns?.inserted ?? 0} new campaigns`, `${m.metrics.inserted} new daily rows`, `${m.metrics.updated} updated`];
+    if (m.metrics.skipped_manual) parts.push(`${m.metrics.skipped_manual} kept as you entered them`);
+    if (m.failures?.length) parts.push(`${m.failures.length} failed`);
+    return parts.join(', ');
+  }
+  const w = r.stats as Partial<SyncResult['stats']>, o = w.orders;
+  const parts = [`${w.products?.inserted ?? 0} new products`, `${o?.inserted ?? 0} new orders`, `${o?.updated ?? 0} orders updated`];
   const skipped = (o?.skipped_currency ?? 0) + (o?.skipped_status ?? 0) + (o?.skipped_no_items ?? 0) + (o?.skipped_invalid ?? 0);
   if (skipped) parts.push(`${skipped} skipped`);
   if (o?.failed) parts.push(`${o.failed} failed`);
@@ -53,13 +65,10 @@ export function IntegrationsClient(p: Props) {
       {!p.ready && <Notice kind="error">Integrations are not set up on this server yet. The administrator needs to set: {p.missing.join(', ')}. See docs/DEPLOYMENT.md, &quot;Integrations setup&quot;.</Notice>}
       {p.ready && !p.cronConfigured && <Notice kind="ok">Automatic scheduled sync is off because the server cron secret is not configured. You can still sync manually with &quot;Sync now&quot;.</Notice>}
 
-      {p.integrations.map((i) => <IntegrationCard key={i.id} i={i} runs={p.runs.filter((r) => r.integration_id === i.id)} timezone={p.timezone} currency={p.currency} />)}
+      {p.integrations.map((i) => <IntegrationCard key={i.id} projectId={p.projectId} i={i} runs={p.runs.filter((r) => r.integration_id === i.id)} timezone={p.timezone} currency={p.currency} />)}
       <AddWoo projectId={p.projectId} currency={p.currency} disabled={!p.ready || !!p.error} />
 
-      <Card className="space-y-1 opacity-80">
-        <h2 className="flex items-center gap-2 font-medium"><Store size={16} />Meta Ads</h2>
-        <p className="text-sm text-charcoal/70">Not available yet. Secure sign-in with Meta, ad account selection and campaign / ad set / ad insights will arrive in the next release. Until then, enter ad results on Ad Performance.</p>
-      </Card>
+      <AddMeta projectId={p.projectId} currency={p.currency} configured={p.metaConfigured} ready={p.ready && !p.error} sessionId={p.metaSession} errorCode={p.metaError} />
     </div>
   );
 }
@@ -69,18 +78,22 @@ function StatusBadge({ s }: { s: IntegrationView['status'] }) {
   return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{STATUS_TEXT[s]}</span>;
 }
 
-function IntegrationCard({ i, runs, timezone, currency }: { i: IntegrationView; runs: RunView[]; timezone: string; currency: string }) {
+function IntegrationCard({ projectId, i, runs, timezone, currency }: { projectId: string; i: IntegrationView; runs: RunView[]; timezone: string; currency: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [open, setOpen] = useState<'settings' | 'history' | 'keys' | null>(null);
   const disconnected = i.status === 'disconnected';
-  const paused = ['products', 'orders'].includes(i.sync_state?.phase ?? '');
+  const paused = ['products', 'orders', 'campaigns', 'insights'].includes(i.sync_state?.phase ?? '');
   const unmapped = i.sync_state?.unmapped ?? [];
+  const meta = i.provider === 'meta_ads';
+  const mcfg = meta ? resolveMetaConfig(i.config) : null;
+  const tok = meta ? tokenState(mcfg?.token_expires_at) : null;
+  const metaPaused = meta && ['campaigns', 'insights'].includes(i.sync_state?.phase ?? '');
 
   const run = async (mode: 'incremental' | 'full') => {
-    if (mode === 'full' && !confirm('Run a full resync? It re-reads the whole catalogue and your order history from the store. Costs you entered stay as they are.')) return;
+    if (mode === 'full' && !confirm(meta ? `Run a full resync? It re-reads the last ${mcfg?.days_back} days of campaign results from Meta. Refunds, cancellations and RTO counts you entered stay as they are.` : 'Run a full resync? It re-reads the whole catalogue and your order history from the store. Costs you entered stay as they are.')) return;
     setBusy(true); setMsg(null); setProgress('Starting…');
     try {
       const r = await syncLoop(i.id, mode, setProgress);
@@ -89,7 +102,7 @@ function IntegrationCard({ i, runs, timezone, currency }: { i: IntegrationView; 
     setProgress(null); setBusy(false); router.refresh();
   };
   const disconnect = async () => {
-    if (!confirm(`Disconnect ${i.display_name}? Syncing stops and the stored API keys are deleted. Everything already imported stays in this project.`)) return;
+    if (!confirm(`Disconnect ${i.display_name}? Syncing stops and ${meta ? 'the stored Meta sign-in is' : 'the stored API keys are'} deleted. Everything already imported stays in this project.`)) return;
     setBusy(true); setMsg(null);
     try { await api(`/api/integrations/${i.id}/disconnect`, {}); setOpen(null); } catch (e) { setMsg({ kind: 'error', text: (e as Error).message }); }
     setBusy(false); router.refresh();
@@ -99,32 +112,36 @@ function IntegrationCard({ i, runs, timezone, currency }: { i: IntegrationView; 
     <Card className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="flex flex-wrap items-center gap-2 font-medium"><Store size={16} />{i.display_name}<StatusBadge s={i.status} /></h2>
-          <p className="text-xs text-charcoal/60">WooCommerce · {i.external_account_id}</p>
+          <h2 className="flex flex-wrap items-center gap-2 font-medium">{meta ? <Megaphone size={16} /> : <Store size={16} />}{i.display_name}<StatusBadge s={i.status} /></h2>
+          <p className="text-xs text-charcoal/60">{PROVIDER_TEXT[i.provider]} · {i.external_account_id}{meta && mcfg?.currency ? ` · ${mcfg.currency}` : ''}</p>
         </div>
         <div className="text-right text-xs text-charcoal/70">
           <p>Last sync: <strong>{formatWhen(i.last_sync_at, timezone)}</strong>{i.last_sync_status === 'success' && <CheckCircle2 size={12} className="ml-1 inline text-green-700" />}</p>
-          <p>{fmtNum(i.products, 0)} products · {fmtNum(i.orders, 0)} orders imported</p>
+          <p>{meta ? `${fmtNum(i.campaigns, 0)} campaigns · ${fmtNum(i.metricDays, 0)} daily rows imported` : `${fmtNum(i.products, 0)} products · ${fmtNum(i.orders, 0)} orders imported`}</p>
         </div>
       </div>
       {i.last_error && <Notice kind="error">{i.last_error}</Notice>}
+      {meta && tok && tok.state === 'expired' && !disconnected && <Notice kind="error">The Meta sign-in expired. Meta sign-ins last about 60 days. Use &quot;Reconnect with Meta&quot; to continue syncing.</Notice>}
+      {meta && tok && tok.state === 'soon' && !disconnected && <Notice kind="ok">The Meta sign-in expires in {tok.days} day{tok.days === 1 ? '' : 's'}. Reconnect with Meta before then so syncing does not stop.</Notice>}
+      {meta && i.last_sync_status && !disconnected && <p className="text-xs text-charcoal/60">Figures are Meta-attributed (Meta&apos;s own attribution window), by day in the ad account&apos;s time zone{mcfg?.timezone_name ? ` (${mcfg.timezone_name})` : ''}. The last 28 days are refreshed every sync because Meta restates recent days.</p>}
       {unmapped.length > 0 && <Notice kind="ok">The store uses order statuses Andaza does not know yet ({unmapped.join(', ')}). They are imported as &quot;confirmed, unpaid&quot; (never as a sale). Map them in Settings so profit is right.</Notice>}
-      {paused && !busy && !disconnected && <Notice kind="ok">A previous sync was paused part-way. Press Sync now to continue it.</Notice>}
+      {(paused || metaPaused) && !busy && !disconnected && <Notice kind="ok">A previous sync was paused part-way. Press Sync now to continue it.</Notice>}
       {progress && <Notice kind="ok">{progress}</Notice>}
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 
       <div className="flex flex-wrap gap-2">
         {!disconnected && <Button disabled={busy} onClick={() => run('incremental')}><RefreshCw size={16} className={busy ? 'animate-spin' : ''} />{busy ? 'Syncing…' : paused ? 'Continue sync' : 'Sync now'}</Button>}
         {!disconnected && <Button variant="outline" disabled={busy} onClick={() => run('full')}>Full resync</Button>}
-        {(disconnected || i.status === 'needs_attention') && <Button variant={disconnected ? 'primary' : 'outline'} disabled={busy} onClick={() => setOpen(open === 'keys' ? null : 'keys')}><KeyRound size={16} />{disconnected ? 'Reconnect' : 'Update API keys'}</Button>}
+        {!meta && (disconnected || i.status === 'needs_attention') && <Button variant={disconnected ? 'primary' : 'outline'} disabled={busy} onClick={() => setOpen(open === 'keys' ? null : 'keys')}><KeyRound size={16} />{disconnected ? 'Reconnect' : 'Update API keys'}</Button>}
+        {meta && (disconnected || i.status === 'needs_attention' || tok?.state === 'expired' || tok?.state === 'soon') && <a href={`/api/integrations/meta/start?projectId=${encodeURIComponent(projectId)}${disconnected ? '' : `&integrationId=${encodeURIComponent(i.id)}`}`} className="inline-flex h-10 items-center gap-2 rounded-md border border-brown px-4 text-sm font-medium text-brown hover:bg-champagne/40"><KeyRound size={16} />{disconnected ? 'Reconnect' : 'Reconnect with Meta'}</a>}
         <Button variant="outline" disabled={busy} onClick={() => setOpen(open === 'settings' ? null : 'settings')}><Settings2 size={16} />Settings</Button>
         <Button variant="outline" onClick={() => setOpen(open === 'history' ? null : 'history')}><History size={16} />History</Button>
         {!disconnected && <Button variant="ghost" disabled={busy} onClick={disconnect}><Link2Off size={16} />Disconnect</Button>}
       </div>
-      {disconnected && <p className="text-xs text-charcoal/60">Disconnected {formatWhen(i.disconnected_at, timezone)}. Imported products and orders are kept. Reconnect with API keys for the same store to resume.</p>}
+      {disconnected && <p className="text-xs text-charcoal/60">Disconnected {formatWhen(i.disconnected_at, timezone)}. {meta ? 'Imported campaigns and results are kept. Reconnect to resume (you may choose the same ad account again).' : 'Imported products and orders are kept. Reconnect with API keys for the same store to resume.'}</p>}
 
       {open === 'keys' && <KeyForm id={i.id} onDone={() => { setOpen(null); router.refresh(); }} />}
-      {open === 'settings' && <SettingsPanel i={i} currency={currency} onSaved={() => router.refresh()} />}
+      {open === 'settings' && (meta ? <MetaSettingsPanel i={i} onSaved={() => router.refresh()} /> : <SettingsPanel i={i} currency={currency} onSaved={() => router.refresh()} />)}
       {open === 'history' && <History_ runs={runs} timezone={timezone} />}
     </Card>
   );
@@ -218,8 +235,8 @@ function History_({ runs, timezone }: { runs: RunView[]; timezone: string }) {
       <tbody>{runs.slice(0, 10).map((r) => (
         <tr key={r.id} className="border-b border-champagne/60 last:border-0 align-top">
           <td className="p-2 whitespace-nowrap">{formatWhen(r.started_at, timezone)}</td><td className="p-2 capitalize">{r.trigger}</td>
-          <td className="p-2"><span className={r.status === 'error' ? 'text-red-800' : r.status === 'partial' ? 'text-amber-800' : ''}>{r.status}</span>{r.error && <div className="text-xs text-red-800">{r.error}</div>}{(r.stats?.failures?.length ?? 0) > 0 && <div className="text-xs text-amber-800">{r.stats!.failures![0].error}</div>}</td>
-          <td className="p-2 text-xs">{r.stats ? `${(r.stats.products?.inserted ?? 0)} products, ${(r.stats.orders?.inserted ?? 0)} new / ${(r.stats.orders?.updated ?? 0)} updated orders` : '—'}</td>
+          <td className="p-2"><span className={r.status === 'error' ? 'text-red-800' : r.status === 'partial' ? 'text-amber-800' : ''}>{r.status}</span>{r.error && <div className="text-xs text-red-800">{r.error}</div>}{((r.stats as { failures?: unknown[] } | null)?.failures?.length ?? 0) > 0 && <div className="text-xs text-amber-800">{(r.stats as { failures: { error: string }[] }).failures[0].error}</div>}</td>
+          <td className="p-2 text-xs">{!r.stats ? '—' : (r.stats as { metrics?: { inserted?: number; updated?: number } }).metrics ? `${(r.stats as { campaigns?: { inserted?: number } }).campaigns?.inserted ?? 0} campaigns, ${(r.stats as { metrics: { inserted?: number } }).metrics.inserted ?? 0} new / ${(r.stats as { metrics: { updated?: number } }).metrics.updated ?? 0} updated daily rows` : `${(r.stats.products?.inserted ?? 0)} products, ${(r.stats.orders?.inserted ?? 0)} new / ${(r.stats.orders?.updated ?? 0)} updated orders`}</td>
           <td className="p-2 text-xs">{r.duration_ms !== null ? `${(r.duration_ms / 1000).toFixed(1)}s` : '—'}</td>
         </tr>))}</tbody></table></div>
   );
@@ -279,6 +296,105 @@ function AddWoo({ projectId, currency, disabled }: { projectId: string; currency
         <Button disabled={disabled || busy !== null || !test?.currencyMatches} onClick={connect}>{busy === 'connect' ? 'Connecting…' : 'Connect and import'}</Button>
       </div>
       <p className="text-xs text-charcoal/60">Your keys are encrypted before they are stored and can never be read back by the browser. Imported products and orders cannot be edited here (the store is the source of truth); you add your costs to them.</p>
+    </Card>
+  );
+}
+
+function MetaSettingsPanel({ i, onSaved }: { i: IntegrationView; onSaved: () => void }) {
+  const cfg = resolveMetaConfig(i.config);
+  const [name, setName] = useState(i.display_name);
+  const [days, setDays] = useState(String(cfg.days_back));
+  const [every, setEvery] = useState(String(cfg.sync_interval_hours));
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const save = async () => {
+    setBusy(true); setMsg(null);
+    try { await api(`/api/integrations/${i.id}/settings`, { displayName: name, config: { days_back: Number(days), sync_interval_hours: Number(every) } }); setMsg({ kind: 'ok', text: 'Settings saved. A new history range applies from the next Full resync.' }); onSaved(); }
+    catch (e) { setMsg({ kind: 'error', text: (e as Error).message }); }
+    setBusy(false);
+  };
+  return (
+    <div className="space-y-3 rounded-md border border-champagne p-3">
+      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="First sync / full resync reads"><select className={`${sel} w-full`} value={days} onChange={(e) => setDays(e.target.value)}>{[['30', 'the last 30 days'], ['60', 'the last 60 days'], ['90', 'the last 90 days'], ['180', 'the last 6 months'], ['365', 'the last year']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+        <Field label="Scheduled sync every"><select className={`${sel} w-full`} value={every} onChange={(e) => setEvery(e.target.value)}>{[['6', '6 hours'], ['12', '12 hours'], ['24', 'day'], ['48', '2 days'], ['168', 'week']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+      </div>
+      <p className="text-xs text-charcoal/70">Andaza reads campaign-level daily results only (spend, impressions, reach, link clicks, landing page views, add to cart, checkout, purchases and purchase value). It never changes anything in your ad account. Link each imported campaign to a product on the Campaigns page so product-level profitability includes its spend.</p>
+      <Button disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save settings'}</Button>
+    </div>
+  );
+}
+
+const META_ERRORS: Record<string, string> = {
+  not_configured: 'Meta Ads is not set up on this server yet (the Meta app ID and secret are missing). See docs/DEPLOYMENT.md, "Meta Ads setup".',
+  oauth_denied: 'Meta sign-in was cancelled, so nothing was connected.',
+  oauth_state: 'The Meta sign-in could not be verified (it expired, or was started in another browser). Please start again.',
+  session_expired: 'That Meta sign-in expired. Please start again with Connect Meta Ads.',
+  forbidden: 'Meta did not allow access to your ad accounts. Make sure you approved ad account access, and that your Facebook user has a role on the Meta app while it is in development mode.',
+  auth: 'Meta rejected the sign-in. Please try again.',
+  rate_limited: 'Too many attempts. Wait a minute and try again.',
+  rate_limited_store: 'Meta is rate limiting requests. Try again in a few minutes.',
+  plan_limit: 'You have reached the integration limit for your plan.',
+};
+interface MetaAccountChoice { id: string; name: string; currency: string | null; timezone: string | null; statusText: string; selectable: boolean; reason: string | null }
+interface MetaSessionInfo { projectCurrency: string; metaUser: string; renewing: { id: string; account: string } | null; accounts: MetaAccountChoice[] }
+
+function AddMeta({ projectId, currency, configured, ready, sessionId, errorCode }: { projectId: string; currency: string; configured: boolean; ready: boolean; sessionId?: string; errorCode?: string }) {
+  const router = useRouter();
+  const [info, setInfo] = useState<MetaSessionInfo | null>(null);
+  const [pick, setPick] = useState(''); const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(errorCode ? (META_ERRORS[errorCode] ?? 'Could not connect Meta Ads. Please try again.') : null);
+  const [progress, setProgress] = useState<string | null>(null); const [done, setDone] = useState<string | null>(null);
+
+  // The sign-in came back from Meta: ask the server which ad accounts this user may choose (the token itself never reaches the browser).
+  useEffect(() => {
+    if (!sessionId) return;
+    let live = true;
+    api<MetaSessionInfo>('/api/integrations/meta/session', { sessionId })
+      .then((r) => { if (!live) return; setInfo(r); const ok = r.accounts.filter((a) => a.selectable); if (ok.length === 1) setPick(ok[0].id); })
+      .catch((e) => { if (live) setErr((e as Error).message); });
+    return () => { live = false; };
+  }, [sessionId]);
+  const leave = () => { setInfo(null); router.replace(`/p/${projectId}/integrations`); };
+  const connect = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const c = await api<{ id: string }>('/api/integrations/meta/connect', { sessionId, adAccountId: pick, displayName: name });
+      setInfo(null);
+      setProgress('Connected. Importing campaign results…');
+      const r = await syncLoop(c.id, 'incremental', setProgress);
+      setDone(r.status === 'error' ? `Connected, but the first sync stopped: ${r.error}` : `Connected. ${summary(r)}.`);
+      router.replace(`/p/${projectId}/integrations`);
+    } catch (e) { setErr((e as Error).message); }
+    setProgress(null); setBusy(false); router.refresh();
+  };
+
+  return (
+    <Card className="space-y-3">
+      <h2 className="flex items-center gap-2 font-medium"><Megaphone size={16} />Connect Meta Ads</h2>
+      <p className="text-sm text-charcoal/70">Sign in with Facebook and choose the ad account that runs this store&apos;s ads. Andaza then imports daily campaign results (spend, clicks, purchases) automatically, so you stop typing them in. Read-only: nothing is ever changed in your ad account.</p>
+      {!configured && <Notice kind="error">Meta Ads is not set up on this server yet. The administrator must create a Meta app and add its ID and secret. See docs/DEPLOYMENT.md, &quot;Meta Ads setup&quot;.</Notice>}
+      {err && <Notice kind="error">{err}</Notice>}
+      {done && <Notice kind="ok">{done}</Notice>}
+      {progress && <Notice kind="ok">{progress}</Notice>}
+      {info && (
+        <div className="space-y-3 rounded-md border border-champagne p-3">
+          <p className="text-sm">Signed in as <strong>{info.metaUser || 'your Facebook account'}</strong>. {info.renewing ? 'Choose the same ad account this connection was made for.' : `Choose an ad account. Only accounts billing in ${info.projectCurrency} can be connected to this project, because amounts are never converted.`}</p>
+          {info.accounts.length === 0 && <Notice kind="error">This Facebook account cannot see any ad accounts. Check that you approved access, and that you have a role on the ad account in Meta Business Settings.</Notice>}
+          <div className="space-y-1">
+            {info.accounts.map((a) => (
+              <label key={a.id} className={`flex items-start gap-2 rounded-md border p-2 text-sm ${a.selectable ? 'cursor-pointer border-champagne' : 'border-champagne/60 opacity-60'}`}>
+                <input type="radio" name="meta-account" className="mt-1" disabled={!a.selectable} checked={pick === a.id} onChange={() => setPick(a.id)} />
+                <span><strong>{a.name}</strong> <span className="text-xs text-charcoal/60">{a.id} · {a.currency ?? 'unknown currency'} · {a.statusText}</span>{a.reason && <span className="block text-xs text-amber-800">{a.reason}</span>}</span>
+              </label>))}
+          </div>
+          {!info.renewing && <Field label="Name (optional)"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Defaults to the ad account name" autoComplete="off" /></Field>}
+          <div className="flex gap-2"><Button disabled={busy || !pick} onClick={connect}>{busy ? 'Connecting…' : 'Connect and import'}</Button><Button variant="outline" disabled={busy} onClick={leave}>Cancel</Button></div>
+        </div>)}
+      {!info && <a href={configured && ready ? `/api/integrations/meta/start?projectId=${encodeURIComponent(projectId)}` : undefined} aria-disabled={!configured || !ready}
+        className={`inline-flex h-10 items-center gap-2 rounded-md bg-brown px-4 text-sm font-medium text-cream ${configured && ready ? 'hover:opacity-90' : 'pointer-events-none opacity-50'}`}><Megaphone size={16} />Connect Meta Ads</a>}
+      <p className="text-xs text-charcoal/60">Project currency: {currency}. Meta sign-ins last about 60 days; Andaza warns you before one expires. Imported campaigns can&apos;t be edited here (Meta is the source of truth), but you can link each one to a product and keep your own refund, cancellation and RTO counts.</p>
     </Card>
   );
 }

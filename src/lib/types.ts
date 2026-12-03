@@ -2,6 +2,7 @@ export interface Campaign {
   id: string; name: string; product_id: string | null; objective: string | null; budget_type: 'ABO' | 'CBO';
   status: 'draft' | 'active' | 'paused' | 'completed'; start_date: string | null; end_date: string | null;
   winning_multiplier: number; min_purchases: number; min_spend: number; min_days: number;
+  source?: 'manual' | 'meta';       // 'meta' = imported by the Meta Ads integration: only the product link and winner rules can be edited
 }
 export interface AdSet {
   id: string; campaign_id: string; name: string; audience_hypothesis: string | null; targeting_type: string | null;

@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import type { Ad, AdSet, Campaign } from '@/lib/types';
 import type { MetricRow } from '@/lib/rollup';
 
-const METRIC_COLS = 'id,metric_date,campaign_id,ad_set_id,ad_id,product_id,spend,impressions,reach,link_clicks,landing_page_views,add_to_carts,initiate_checkouts,purchases,attributed_value,refunds,cancelled_orders,rto_orders';
+const METRIC_COLS = 'id,metric_date,campaign_id,ad_set_id,ad_id,product_id,spend,impressions,reach,link_clicks,landing_page_views,add_to_carts,initiate_checkouts,purchases,attributed_value,refunds,cancelled_orders,rto_orders,source';
 const N = (v: unknown) => Number(v ?? 0);
 
 /** Supabase returns at most 1000 rows per request, so page until a short page comes back. */
@@ -18,7 +18,7 @@ export async function pageAll<T>(build: (from: number, to: number) => PromiseLik
 
 export async function loadCampaignData(projectId: string, opts: { campaignId?: string } = {}) {
   const supabase = await createClient();
-  const cq = supabase.from('campaigns').select('id,name,product_id,objective,budget_type,status,start_date,end_date,winning_multiplier,min_purchases,min_spend,min_days').eq('project_id', projectId).order('created_at', { ascending: false });
+  const cq = supabase.from('campaigns').select('id,name,product_id,objective,budget_type,status,start_date,end_date,winning_multiplier,min_purchases,min_spend,min_days,source').eq('project_id', projectId).order('created_at', { ascending: false });
   const [c, s, a, m] = await Promise.all([
     opts.campaignId ? cq.eq('id', opts.campaignId) : cq,
     pageAll<AdSet>((f, t) => { const q = supabase.from('ad_sets').select('id,campaign_id,name,audience_hypothesis,targeting_type,audience_description,daily_budget,start_date,end_date,status').eq('project_id', projectId).order('created_at').order('id').range(f, t); return opts.campaignId ? q.eq('campaign_id', opts.campaignId) : q; }),
@@ -34,7 +34,7 @@ export async function loadCampaignData(projectId: string, opts: { campaignId?: s
     ad_id: (r.ad_id as string) ?? null, product_id: (r.product_id as string) ?? null,
     spend: N(r.spend), impressions: N(r.impressions), reach: N(r.reach), link_clicks: N(r.link_clicks), landing_page_views: N(r.landing_page_views),
     add_to_carts: N(r.add_to_carts), initiate_checkouts: N(r.initiate_checkouts), purchases: N(r.purchases), attributed_value: N(r.attributed_value),
-    refunds: N(r.refunds), cancelled_orders: N(r.cancelled_orders), rto_orders: N(r.rto_orders),
+    refunds: N(r.refunds), cancelled_orders: N(r.cancelled_orders), rto_orders: N(r.rto_orders), source: r.source === 'meta' ? 'meta' : 'manual',
   }));
   const error = c.error?.message ?? s.error ?? a.error ?? m.error ?? null;
   return { campaigns, adSets, ads, metrics, error };

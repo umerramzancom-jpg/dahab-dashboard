@@ -8,6 +8,7 @@ export interface MetricRow {
   spend: number; impressions: number; reach: number; link_clicks: number; landing_page_views: number;
   add_to_carts: number; initiate_checkouts: number; purchases: number; attributed_value: number;
   refunds: number; cancelled_orders: number; rto_orders: number;
+  source?: 'manual' | 'meta';
 }
 export type Level = 'ad' | 'adset' | 'campaign';
 export const rowLevel = (r: Pick<MetricRow, 'ad_id' | 'ad_set_id'>): Level => (r.ad_id ? 'ad' : r.ad_set_id ? 'adset' : 'campaign');

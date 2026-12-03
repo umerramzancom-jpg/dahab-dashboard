@@ -103,7 +103,7 @@ Work through `docs/TESTING.md` (manual section) on the live URL, including a pho
 
 ## Integrations setup (WooCommerce) — required for the Integrations page
 
-1. Run migrations **0007**, **0008**, **0009** then **0010** in the Supabase SQL editor (or re-run `supabase/all-in-one.sql` on a fresh project). Without 0007 you get "Could not find the table public.projects".
+1. Run migrations **0007**, **0008**, **0009**, **0010** then **0011** (Meta Ads) in the Supabase SQL editor (or re-run `supabase/all-in-one.sql` on a fresh project). Without 0007 you get "Could not find the table public.projects".
 2. Generate an encryption key: `openssl rand -base64 32`. Set these as **server-only** environment variables on Vercel (never prefix with `NEXT_PUBLIC_`):
    - `SUPABASE_SERVICE_ROLE_KEY` — needed in this release: imports and credential storage run on the server. Never commit it or expose it to the browser.
    - `INTEGRATION_ENCRYPTION_KEY` — the key above. To rotate, move the old value to `INTEGRATION_ENCRYPTION_KEY_PREVIOUS` and set a new one.
@@ -122,3 +122,32 @@ Until it is run, the app keeps working as before, Project settings shows a notic
 - **Unit Economics → "Store-wide costs for this product":** use the global default, give the product its own value, or exclude the cost. "Use global default" stores nothing on the product.
 - **History:** costs are written onto an imported order when it is first imported or when its status changes. Changing a global setting later does not rewrite orders already imported. A cost you edit by hand on an order always wins.
 - **Dashboard:** store-level profitability from actual orders, the Advertising Budget Planner (by product and by campaign) and rule-based Opportunities.
+
+## Meta Ads setup (migration 0011)
+
+Andaza reads **daily campaign results** from your Meta ad account (spend, impressions, reach, link clicks, landing page views, add to cart, checkout, purchases and purchase value) and stores them as Meta-attributed ad performance, so profitability, break-even and budget planning use real spend. It requests only the read-only `ads_read` permission and never changes anything in your ad account.
+
+**One-time setup by the site administrator**
+
+1. Run `supabase/migrations/0011_meta_ads.sql` in the Supabase SQL editor (safe on a live database; it only adds columns, tables and functions, and existing campaigns and results stay manual).
+2. Go to **developers.facebook.com → My Apps → Create app**. Choose the "Other" / "Business" use case and the **Business** app type. Add the **Facebook Login for Business** (or Facebook Login) product.
+3. In the app's **Facebook Login → Settings**, add this under *Valid OAuth Redirect URIs*, using your real address:
+   `https://YOUR-APP-ADDRESS/api/integrations/meta/callback`
+   (Add one entry per address you use, for example your production domain. Preview deployments have different addresses, so test the Meta connection on production, or set `META_REDIRECT_URI`.)
+4. Copy **App ID** and **App Secret** (App settings → Basic) into Vercel **Production** environment variables, server-only, then **redeploy**:
+   - `META_APP_ID`
+   - `META_APP_SECRET` — never prefix with `NEXT_PUBLIC_`, never commit it.
+   - Optional: `META_GRAPH_VERSION` (default `v23.0`; change it when Meta retires that version) and `META_REDIRECT_URI` (only if the automatic address is wrong).
+5. **Development mode vs live.** While the app is in *development mode*, only people who have a role on the app (Administrators, Developers, Testers: add them under App roles) can sign in, which is enough for your own ad account. Making the app *live* for other people requires Meta App Review for the `ads_read` permission (Advanced Access) and Business Verification. This is a Meta requirement, not something Andaza can skip.
+
+**Using it:** Project, Integrations, **Connect Meta Ads**, sign in with Facebook, approve ad account access, choose the ad account (only accounts billing in the project's currency can be chosen), Connect and import. Then open **Campaigns** and link each imported campaign to the product it promotes, so that spend flows into that product's profitability and the budget planner.
+
+**How the data behaves**
+
+- Results are read per campaign per day, in the ad account's time zone. The first sync reads 90 days (changeable under Settings); every later sync re-reads the last 28 days because Meta restates recent days (late conversions, attribution). Everything is idempotent: syncing twice never duplicates.
+- Meta's own attribution is what you see (Meta's attribution window), kept separate from the revenue collected on your store, exactly like manually entered ad results.
+- A conversion Meta reports under several names (for example `omni_purchase` and `purchase`) is counted once, never added together.
+- Imported campaigns and their daily figures are read-only (Meta is the source of truth). You can link a campaign to a product, set your own winner rules, and enter refunds, cancellations and RTO counts that Meta cannot know; syncs never overwrite those. A figure you typed yourself for the same campaign and day is never replaced by a sync.
+- Campaign daily budgets are not imported (Meta reports budgets in each currency's smallest unit, and a wrong figure is worse than none). Ad-set and ad-level results are not imported yet.
+- Meta sign-ins last about 60 days and cannot be refreshed silently. Andaza warns you a week ahead and the card shows **Reconnect with Meta**. Disconnecting deletes the stored sign-in and keeps everything imported; you can also remove the app under Facebook → Settings → Business Integrations.
+- The access token is encrypted (AES-256-GCM) before it is stored, is only ever read on the server, travels in a request header (never a URL), and every Meta request carries an `appsecret_proof`.

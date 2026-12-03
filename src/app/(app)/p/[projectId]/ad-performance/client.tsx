@@ -63,6 +63,13 @@ export function PerformanceClient({ userId, currency, products, campaigns, adSet
       refunds: Number(v.refunds), cancelled_orders: Number(v.cancelled), rto_orders: Number(v.rto),
     };
     const q = createClient().from('daily_ad_metrics');
+    // Imported (Meta) rows: only the product link and the counts Meta cannot know (refunds, cancellations, RTO) are saved.
+    const editingRow = editingId ? metrics.find((m) => m.id === editingId) : undefined;
+    if (editingRow?.source === 'meta') {
+      const { error } = await q.update({ product_id: f.product_id, refunds: f.refunds, cancelled_orders: f.cancelled_orders, rto_orders: f.rto_orders }).eq('id', editingRow.id);
+      if (error) return setMsg({ kind: 'error', text: error.message });
+      setMsg({ kind: 'ok', text: 'Row updated.' }); setEditingId(null); reset({ ...EMPTY, date: v.date }); router.refresh(); return;
+    }
     const { error } = editingId ? await q.update(f).eq('id', editingId) : await q.insert({ ...f, user_id: userId, project_id: project.id });
     if (error) return setMsg({ kind: 'error', text: error.code === '23505' ? 'A row for this campaign / ad set / ad on this date already exists. Edit that row instead of adding another.' : error.message });
     setMsg({ kind: 'ok', text: editingId ? 'Row updated.' : 'Row saved.' });
@@ -152,7 +159,7 @@ export function PerformanceClient({ userId, currency, products, campaigns, adSet
                   <td className="p-2">{fmt(r.spend, currency)}</td><td className="p-2">{r.purchases}</td><td className="p-2">{fmt(r.attributed_value, currency)}</td>
                   <td className="p-2">{fmtX(k.roas)}</td><td className="p-2">{fmt(k.cpa, currency)}</td><td className="p-2">{fmtPct(k.ctr)}</td><td className="p-2">{fmt(k.cpc, currency)}</td><td className="p-2">{fmt(k.cpm, currency)}</td>
                   <td className="p-2">{fmtPct(k.convRate)}</td><td className="p-2">{fmtNum(k.frequency)}</td><td className="p-2">{fmt(k.aov, currency)}</td>
-                  <td className="p-2 whitespace-nowrap"><Button variant="ghost" aria-label="Edit row" onClick={() => edit(r)}><Pencil size={16} /></Button><Button variant="ghost" aria-label="Delete row" onClick={() => del(r)}><Trash2 size={16} /></Button></td>
+                  <td className="p-2 whitespace-nowrap"><Button variant="ghost" aria-label="Edit row" onClick={() => edit(r)}><Pencil size={16} /></Button>{r.source === 'meta' ? <span title="Imported from Meta: spend, clicks and purchases are read-only. You can edit refunds, cancellations and RTO." className="ml-2 rounded-full bg-champagne/60 px-2 py-0.5 text-[10px] font-medium uppercase">Meta</span> : <Button variant="ghost" aria-label="Delete row" onClick={() => del(r)}><Trash2 size={16} /></Button>}</td>
                 </tr>);
             })}
           </tbody>

@@ -61,7 +61,7 @@ export function CampaignsClient({ userId, currency, products, campaigns, adSets,
               const s = summary.get(c.id)!;
               return (
                 <tr key={c.id} className="border-b border-champagne/60 last:border-0">
-                  <td className="p-3"><div className="font-medium">{c.name}</div><div className="text-xs text-charcoal/60">{c.budget_type} · {products.find((p) => p.id === c.product_id)?.name ?? 'No product'}</div></td>
+                  <td className="p-3"><div className="font-medium">{c.name}{c.source === 'meta' && <span className="ml-2 rounded-full bg-champagne/60 px-2 py-0.5 align-middle text-[10px] font-medium uppercase text-charcoal">Meta</span>}</div><div className="text-xs text-charcoal/60">{c.budget_type} · {products.find((p) => p.id === c.product_id)?.name ?? (c.source === 'meta' ? 'No product linked yet. Edit to link one' : 'No product')}</div></td>
                   <td className="p-3">{s.nSets} ad sets, {s.nAds} ads</td>
                   <td className="p-3">{fmt(s.agg.spend, currency)}</td>
                   <td className="p-3">{s.agg.purchases}</td>
@@ -71,7 +71,7 @@ export function CampaignsClient({ userId, currency, products, campaigns, adSets,
                     <Link href={href(`/ab-testing-planner?campaign=${c.id}`)} aria-label={`Plan ${c.name}`} className="inline-flex h-10 items-center px-2 hover:bg-champagne/40 rounded-md"><ClipboardList size={16} /></Link>
                     <Link href={href(`/campaigns/${c.id}`)} aria-label={`Results ${c.name}`} className="inline-flex h-10 items-center px-2 hover:bg-champagne/40 rounded-md"><BarChart3 size={16} /></Link>
                     <Button variant="ghost" aria-label={`Edit ${c.name}`} onClick={() => setEditing(c)}><Pencil size={16} /></Button>
-                    <Button variant="ghost" aria-label={`Delete ${c.name}`} onClick={() => remove(c)}><Trash2 size={16} /></Button>
+                    {c.source !== 'meta' && <Button variant="ghost" aria-label={`Delete ${c.name}`} onClick={() => remove(c)}><Trash2 size={16} /></Button>}
                   </td>
                 </tr>);
             })}
@@ -85,6 +85,7 @@ export function CampaignsClient({ userId, currency, products, campaigns, adSets,
 
 function CampaignForm({ userId, products, campaign, onDone, onCancel }: { userId: string; products: ProductWithCosts[]; campaign: Campaign | null; onDone: () => void; onCancel: () => void }) {
   const { project } = useProject();
+  const imported = campaign?.source === 'meta';
   const [error, setError] = useState<string | null>(null);
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<V>({
     resolver: zodResolver(campaignSchema),
@@ -97,9 +98,10 @@ function CampaignForm({ userId, products, campaign, onDone, onCancel }: { userId
   });
   const onSubmit = async (v: V) => {
     setError(null);
-    const f = { name: v.name, product_id: v.productId || null, objective: v.objective || null, budget_type: v.budgetType, status: v.status,
-      start_date: v.startDate || null, end_date: v.endDate || null, winning_multiplier: Number(v.winningMultiplier),
-      min_purchases: Number(v.minPurchases), min_spend: Number(v.minSpend), min_days: Number(v.minDays) };
+    const rules = { winning_multiplier: Number(v.winningMultiplier), min_purchases: Number(v.minPurchases), min_spend: Number(v.minSpend), min_days: Number(v.minDays) };
+    // An imported (Meta) campaign belongs to Meta: only the product link and the user's own winner rules are saved.
+    const f = imported ? { product_id: v.productId || null, ...rules } : { name: v.name, product_id: v.productId || null, objective: v.objective || null, budget_type: v.budgetType, status: v.status,
+      start_date: v.startDate || null, end_date: v.endDate || null, ...rules };
     const q = createClient().from('campaigns');
     const { error } = campaign ? await q.update(f).eq('id', campaign.id) : await q.insert({ ...f, user_id: userId, project_id: project.id });
     if (error) return setError(error.message);
@@ -110,16 +112,17 @@ function CampaignForm({ userId, products, campaign, onDone, onCancel }: { userId
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         <h2 className="font-medium">{campaign ? `Edit ${campaign.name}` : 'New campaign'}</h2>
         {error && <Notice kind="error">{error}</Notice>}
+        {imported && <Notice kind="ok">This campaign is imported from Meta, so its name, status, dates and results are managed there. Link it to a product and set your own winner rules below.</Notice>}
         <div className="grid gap-3 md:grid-cols-3">
-          <Field label="Campaign name" error={errors.name?.message}><Input {...register('name')} /></Field>
+          <Field label="Campaign name" error={errors.name?.message}><Input disabled={imported} {...register('name')} /></Field>
           <Field label="Product being tested" error={errors.productId?.message}>
             <select className={sel} {...register('productId')}><option value="">None</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
-          <Field label="Objective" error={errors.objective?.message}><Input placeholder="e.g. Sales" {...register('objective')} /></Field>
-          <Field label="Budget type"><select className={sel} {...register('budgetType')}><option value="ABO">ABO (ad set budgets)</option><option value="CBO">CBO (campaign budget)</option></select></Field>
-          <Field label="Status"><select className={sel} {...register('status')}>{['draft', 'active', 'paused', 'completed'].map((s) => <option key={s}>{s}</option>)}</select></Field>
+          <Field label="Objective" error={errors.objective?.message}><Input disabled={imported} placeholder="e.g. Sales" {...register('objective')} /></Field>
+          <Field label="Budget type"><select disabled={imported} className={sel} {...register('budgetType')}><option value="ABO">ABO (ad set budgets)</option><option value="CBO">CBO (campaign budget)</option></select></Field>
+          <Field label="Status"><select disabled={imported} className={sel} {...register('status')}>{['draft', 'active', 'paused', 'completed'].map((s) => <option key={s}>{s}</option>)}</select></Field>
           <span />
-          <Field label="Start date" error={errors.startDate?.message}><Input type="date" {...register('startDate')} /></Field>
-          <Field label="End date" error={errors.endDate?.message}><Input type="date" {...register('endDate')} /></Field>
+          <Field label="Start date" error={errors.startDate?.message}><Input disabled={imported} type="date" {...register('startDate')} /></Field>
+          <Field label="End date" error={errors.endDate?.message}><Input disabled={imported} type="date" {...register('endDate')} /></Field>
         </div>
         <div>
           <h3 className="mb-2 text-sm font-medium">Winner rules for this campaign</h3>

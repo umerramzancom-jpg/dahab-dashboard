@@ -5,15 +5,14 @@ import { aadFor, decryptJson, encryptJson, type KeyRing } from './crypto.ts';
 import { wooConfigSchema, resolveWooConfig } from './config.ts';
 import { normalizeStoreUrl, UrlError, type RequestFn } from './ssrf.ts';
 import { createWooClient, WooError, type WooClient } from './woo-client.ts';
+import { planOrInternal, ServiceError, type ServiceCode } from './service-errors.ts';
+import { createMetaService, type MetaDeps } from './meta-service.ts';
+import { metaSettingsSchema, resolveMetaConfig } from './meta-config.ts';
+import type { MetaSyncResult } from './meta-sync.ts';
 import { runSync, type IntegrationRow, type SyncOptions, type SyncResult } from './sync-engine.ts';
 
-export type ServiceCode = 'server_error' | 'invalid_url' | 'invalid_input' | 'invalid_settings' | 'not_found' | 'rate_limited' | 'currency_mismatch' | 'currency_unknown' | 'already_connected' | 'plan_limit' | 'not_disconnected' | 'wrong_store'
-  | 'auth' | 'forbidden' | 'blocked' | 'network' | 'server' | 'invalid_response' | 'too_large' | 'rate_limited_store' | 'internal';
-export class ServiceError extends Error {
-  code: ServiceCode; status: number;
-  constructor(code: ServiceCode, message: string, status = 400) { super(message); this.name = 'ServiceError'; this.code = code; this.status = status; }
-}
-export interface ServiceDeps { admin: SupabaseClient; request: RequestFn; keys: KeyRing; now?: () => Date; sleep?: (ms: number) => Promise<void>; allowInsecure?: boolean }   // allowInsecure: TESTS ONLY
+export { ServiceError, type ServiceCode } from './service-errors.ts';
+export interface ServiceDeps { admin: SupabaseClient; request: RequestFn; keys: KeyRing; now?: () => Date; sleep?: (ms: number) => Promise<void>; allowInsecure?: boolean; meta?: MetaDeps }   // allowInsecure: TESTS ONLY
 
 const fromWoo = (e: unknown): never => {
   if (e instanceof WooError) {
@@ -79,7 +78,10 @@ export function createIntegrationService(deps: ServiceDeps) {
     return { host: store.host, baseUrl: store.baseUrl, currency, currencyMatches: currency === project.currency, productCount: info!.productCount, orderCount: info!.orderCount };
   }
 
+  const metaApi = createMetaService({ admin, keys: deps.keys, request: deps.request, now, sleep: deps.sleep, allowInsecure: !!deps.allowInsecure, meta: deps.meta, limit, projectOf, integrationOf });
+
   return {
+    ...metaApi,
     /** Checks a store and keys without saving anything. */
     async testWoo(i: { userId: string; projectId: string; storeUrl: string; key: string; secret: string }) {
       const project = await projectOf(i.userId, i.projectId);
@@ -117,6 +119,7 @@ export function createIntegrationService(deps: ServiceDeps) {
     /** New keys for an existing integration of the SAME store (keys expired, rotated or revoked). */
     async reconnectWoo(i: { userId: string; integrationId: string; key: string; secret: string }) {
       const integ = await integrationOf(i.userId, i.integrationId);
+      if (integ.provider !== 'woocommerce') throw new ServiceError('wrong_provider', 'Meta Ads connections are renewed with "Reconnect with Meta", not with API keys.');
       const project = await projectOf(i.userId, integ.project_id);
       const cfg = (integ.config ?? {}) as { store_base_url?: string };
       const store = parseStore(cfg.store_base_url ?? `https://${integ.external_account_id}`);
@@ -148,20 +151,21 @@ export function createIntegrationService(deps: ServiceDeps) {
         patch.display_name = n;
       }
       if (i.config !== undefined) {
-        const parsed = wooConfigSchema.safeParse(i.config);
+        const parsed = (integ.provider === 'meta_ads' ? metaSettingsSchema : wooConfigSchema).safeParse(i.config);
         if (!parsed.success) throw new ServiceError('invalid_settings', parsed.error.issues[0]?.message ?? 'Invalid settings');
         patch.config = { ...(integ.config as object ?? {}), ...parsed.data };       // keeps internal keys such as store_base_url
       }
       if (Object.keys(patch).length === 0) return { id: integ.id };
       const { error } = await admin.from('integrations').update(patch).eq('id', integ.id);
       if (error) throw new ServiceError('internal', 'Could not save the settings', 500);
-      return { id: integ.id, config: resolveWooConfig(patch.config) };
+      return { id: integ.id, config: integ.provider === 'meta_ads' ? resolveMetaConfig(patch.config) : resolveWooConfig(patch.config) };
     },
 
-    async sync(i: { userId?: string; integrationId: string } & Partial<SyncOptions>): Promise<SyncResult> {
+    async sync(i: { userId?: string; integrationId: string } & Partial<SyncOptions>): Promise<SyncResult | MetaSyncResult> {
       let integ: IntegrationRow;
-      if (i.userId) { await limit(`woo-sync:${i.userId}`, 30, 60); integ = await integrationOf(i.userId, i.integrationId); }
+      if (i.userId) { await limit(`sync:${i.userId}`, 30, 60); integ = await integrationOf(i.userId, i.integrationId); }
       else { const { data } = await admin.from('integrations').select('id,user_id,project_id,provider,display_name,external_account_id,status,config,sync_state,last_sync_at').eq('id', i.integrationId).maybeSingle(); if (!data) throw new ServiceError('not_found', 'Integration not found', 404); integ = data as IntegrationRow; }
+      if (integ.provider === 'meta_ads') return metaApi.syncMeta(integ, i);
       const getWoo = async (row: IntegrationRow) => {
         const secrets = await loadSecrets(row.id);
         const base = ((row.config ?? {}) as { store_base_url?: string }).store_base_url ?? `https://${row.external_account_id}`;
@@ -172,8 +176,4 @@ export function createIntegrationService(deps: ServiceDeps) {
   };
 }
 
-function planOrInternal(error: { code?: string; message?: string } | null) {
-  if (error?.code === '53400') return new ServiceError('plan_limit', error.message ?? 'Integration limit reached for your plan', 403);
-  return new ServiceError('internal', 'Could not save the integration', 500);
-}
 export type IntegrationService = ReturnType<typeof createIntegrationService>;

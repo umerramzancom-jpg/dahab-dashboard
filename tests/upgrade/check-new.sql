@@ -51,6 +51,7 @@ begin
   assert (select count(*) from orders) = 1 and (select order_ref from orders) = 'REAL-1', 'manual order lost';
   assert (select count(*) from budget_plans) = 1 and (select count(*) from saved_reports) = 1, 'plans / snapshots lost';
   assert (select count(*) from product_costs) = 1, 'manual product cost lost';
+  assert (select count(*) from campaigns where source <> 'manual' or integration_id is not null) = 0 and (select count(*) from daily_ad_metrics where source <> 'manual' or integration_id is not null) = 0, 'existing campaigns / ad results must all stay manual after 0011';
   perform seed_sample_data(pid);
   assert (select count(*) from products where is_sample) = 3, 'sample data could not be reloaded';
 end $$;

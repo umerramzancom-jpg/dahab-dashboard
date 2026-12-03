@@ -13,10 +13,10 @@ Andaza grew out of the DAHAB Ads Profitability & Testing Dashboard. All DAHAB fu
 | 1 | **Multi-project foundation**: projects (name, website, business, industry, description, currency, time zone, logo), project picker, project-scoped routes and sidebar, per-project data and RLS, plans/limits, data migration, rename | **Built and tested (this delivery)** |
 | 2 | Integration framework: encrypted credential storage, safe outbound requests, sync engine (locks, resumable runs, history), scheduled sync, integrations settings, disconnect/reconnect | Not started |
 | 3 | WooCommerce: connect and test, import products (incl. variations), sync orders, status mapping, delivery-cost defaults | Not started |
-| 4 | Meta Ads: OAuth, ad-account selection (several per project), sync campaigns / ad sets / ads / insights | Not started |
+| 4 | Meta Ads: OAuth, ad-account selection (several per project), sync campaigns / ad sets / ads / insights | **Campaign-level daily insights built** (ad set / ad level not yet) |
 | 5 | Dashboard upgrades (product performance, monthly trends, cost per purchase), connection status on project cards, integration docs and security review | Not started |
 
-**WooCommerce integration is available** (Integrations page: connect stores, sync products and orders). Meta Ads is not built yet; until then ad results are entered manually or by CSV. See docs/DEPLOYMENT.md for setup.
+**WooCommerce integration is available** (Integrations page: connect stores, sync products and orders). **Meta Ads integration is available** (sign in with Facebook, choose an ad account, daily campaign results imported; needs a Meta app, see "Meta Ads setup" in docs/DEPLOYMENT.md). Ad results can still be entered manually or by CSV.
 
 ## What has and has not been verified
 
@@ -89,7 +89,7 @@ Unchanged from DAHAB (see `docs/TESTING.md` for worked examples): contribution b
 
 ## Known limitations
 
-- Meta Ads integration is not built yet (OAuth, ad-account selection, insights sync). WooCommerce credentials are stored encrypted and server-only.
+- Meta Ads: campaign-level daily results only (no ad set / ad level yet, no budgets). Not tested against the live Meta API (see docs/DEPLOYMENT.md); sign-ins last about 60 days. WooCommerce and Meta credentials are stored encrypted and server-only.
 - Single owner per project; no teams, invitations or audit log yet. No billing; plans are a database foundation only.
 - Logo upload is implemented but untested against real Supabase Storage (PNG/JPEG/WebP, 1 MB, private, shown via short-lived signed URLs).
 - Tables show the first 200-300 rows; data is loaded in full per page (fine for thousands of rows).
