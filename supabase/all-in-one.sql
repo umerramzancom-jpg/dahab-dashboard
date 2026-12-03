@@ -1399,4 +1399,5 @@ begin
 end $$;
 
 grant all on store_cost_settings to service_role;
+grant select, insert, update, delete on store_cost_settings to authenticated;
 notify pgrst, 'reload schema';
