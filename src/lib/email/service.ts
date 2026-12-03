@@ -107,12 +107,12 @@ export async function processQueue(d: EmailDeps, projectId: string, o: { campaig
   const c = await loadConn(d.admin, projectId);
   if (!ready(c)) return { ...out, blocked: true };
   const store = await storeInfo(d, projectId), provider = providerFor(d, c);
-  const camps = new Map<string, Template | null>(), txt = new Map<string, Template | null>();
+  const camps = new Map<string, Template | null>(), txt = new Map<string, Template | null>(), byId = new Map<string, Template | null>();
   let done = 0;
   while (done < o.limit && Date.now() < o.deadline) {
     const { data: rows, error } = await d.admin.rpc('email_claim_batch', { p_project: projectId, p_campaign: o.campaignId ?? null, p_kind: o.kind ?? null, p_limit: Math.min(50, o.limit - done) });
     if (error) throw new ServiceError('internal', 'Could not read the send queue', 500);
-    const batch = (rows ?? []) as { id: string; kind: string; customer_id: string | null; to_address: string; template_event: string | null; vars: Record<string, string>; campaign_id: string | null; customer_name: string | null }[];
+    const batch = (rows ?? []) as { id: string; kind: string; customer_id: string | null; to_address: string; template_event: string | null; vars: Record<string, string>; campaign_id: string | null; customer_name: string | null; template_id?: string | null }[];
     if (batch.length === 0) break;
     done += batch.length;
     const msgs: OutMessage[] = [], meta = new Map<string, string>();
@@ -122,12 +122,16 @@ export async function processQueue(d: EmailDeps, projectId: string, o: { campaig
         if (!camps.has(r.campaign_id)) { const { data } = await d.admin.from('email_campaigns').select('subject,body,button_text,button_url,featured_product').eq('id', r.campaign_id).maybeSingle(); camps.set(r.campaign_id, (data as Template | null)); }
         t = camps.get(r.campaign_id) ?? null;
         vars = { customer_name: r.customer_name?.trim() || 'there', customer_email: r.to_address, product_name: String((t as unknown as { featured_product?: string } | null)?.featured_product ?? '') };
+      } else if (r.template_id) {                                    // an automation step: the template's wording, the run's variables
+        if (!byId.has(r.template_id)) { const { data } = await d.admin.from('email_templates').select('subject,body,button_text,button_url').eq('id', r.template_id).maybeSingle(); byId.set(r.template_id, (data as Template | null)); }
+        t = byId.get(r.template_id) ?? null; vars = { ...(r.vars ?? {}), customer_name: (r.vars?.customer_name ?? r.customer_name?.trim()) || 'there', customer_email: r.to_address };
       } else if (r.template_event) {
         if (!txt.has(r.template_event)) { const { data } = await d.admin.from('email_templates').select('subject,body,button_text,button_url,enabled').eq('project_id', projectId).eq('event', r.template_event).maybeSingle(); txt.set(r.template_event, (data as Template | null)); }
         t = txt.get(r.template_event) ?? null; vars = r.vars ?? {};
         if (t && t.enabled === false) t = null;
       }
       if (!t) { await d.admin.rpc('email_record_result', { p_id: r.id, p_ok: false, p_provider_id: null, p_subject: null, p_error: 'The template is missing or switched off', p_retry: false }); out.failed++; continue; }
+      if (r.kind === 'promotional' && !c.postal_address) { await d.admin.rpc('email_record_result', { p_id: r.id, p_ok: false, p_provider_id: null, p_subject: null, p_error: 'Add your business postal address in Email settings. Promotional emails must show it.', p_retry: false }); out.failed++; continue; }
       const m = build(d, c, store, t, vars, r.kind === 'promotional', r.customer_id);
       msgs.push({ id: r.id, from: fromHeader(c.from_name, c.from_email), to: r.to_address, replyTo: c.reply_to ?? undefined, subject: m.subject, html: m.html, text: m.text, headers: m.headers });
       meta.set(r.id, m.subject);

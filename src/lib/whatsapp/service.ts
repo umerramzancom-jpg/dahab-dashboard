@@ -170,6 +170,8 @@ export async function processQueue(d: WaDeps, projectId: string, o: { campaignId
       if (r.kind === 'promotional' && r.campaign_id) {
         if (!camps.has(r.campaign_id)) { const { data } = await d.admin.from('whatsapp_campaigns').select('params').eq('id', r.campaign_id).maybeSingle(); camps.set(r.campaign_id, data ? ((data as { params: string[] }).params) : null); }
         raw = camps.get(r.campaign_id) ?? null; vars = { customer_name: r.customer_name?.trim() || 'there', store_name: store.name, cart_url: store.cartUrl, product_name: '' };
+      } else if (!r.event && Array.isArray((r.vars as { _params?: unknown } | null)?._params)) {      // an automation step: its own variables, filled from the run
+        const { _params, ...rest } = r.vars as Record<string, unknown>; raw = (_params as unknown[]).map((x) => String(x ?? '')); vars = { store_name: store.name, cart_url: store.cartUrl, ...(rest as Record<string, string>) };
       } else {
         const ev = r.event ?? ''; if (!rules.has(ev)) { const { data } = await d.admin.from('whatsapp_rules').select('params,enabled').eq('project_id', projectId).eq('event', ev).maybeSingle(); rules.set(ev, data && (data as { enabled: boolean }).enabled ? ((data as { params: string[] }).params) : null); }
         raw = rules.get(ev) ?? null; vars = { store_name: store.name, cart_url: store.cartUrl, ...(r.vars ?? {}) };

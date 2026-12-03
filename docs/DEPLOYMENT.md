@@ -242,3 +242,11 @@ Rules enforced in the database at send time:
 - Each message has a fixed key, so webhook retries cannot send twice. WhatsApp has no idempotency key, so a send that timed out or was interrupted is marked failed and is **not** repeated (it may have been delivered).
 
 Limits: only Meta's official Cloud API is implemented (the adapter interface allows another provider later, but none is built). Abandoned-cart and other automatic messages need Phase 6. Incoming media (photos, voice) is shown as a label, not downloaded. Revenue attribution for campaigns comes in Phase 7.
+
+## Automations, Phase 6 (migration 0017)
+
+1. Run `supabase/migrations/0017_automations.sql` in the Supabase SQL editor (after 0012-0016). It only adds tables and functions. No new environment variables. Redeploy to Production.
+2. The same external scheduler that calls `/api/cron/email` every 5 minutes (header `Authorization: Bearer <CRON_SECRET>`) now also runs automations, then email, then WhatsApp. Without it, waits do not finish on time (Vercel free plan only allows daily crons).
+3. Open Automations, pick a ready-made one, link its email or WhatsApp templates, and switch it on. Switching on needs: the channel connected, a postal address for marketing email, approved WhatsApp templates, and website tracking for abandoned-cart.
+4. Behaviour to know: only events after switch-on start runs (customers created before, and people already in a segment, are recorded as "existing member" and never messaged); marketing messages still need customer consent, checked again at send time; order automations can duplicate the order messages from Email and WhatsApp templates (a warning is shown); the frequency cap is per automation and customer; failed runs retry 3 times, then show a Retry button.
+5. Limits: abandoned-cart works only for customers Andaza can identify; the birthday starter is unavailable until birthdays are collected; attribution of sales to automations comes in Phase 7.

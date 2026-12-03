@@ -30,3 +30,7 @@ do $$ begin if to_regclass('public.whatsapp_connections') is not null then
   grant select on whatsapp_templates, whatsapp_messages to authenticated;
   grant select, insert, update, delete on whatsapp_rules, whatsapp_campaigns to authenticated;
 end if; end $$;
+do $$ begin if to_regclass('public.automation_workflows') is not null then
+  revoke all on automation_workflows, automation_runs, automation_logs from anon, authenticated;
+  grant select on automation_workflows, automation_runs, automation_logs to authenticated;
+end if; end $$;
