@@ -33,7 +33,7 @@ Written before any CRM code, from reading the real codebase (migrations 0001-001
 | 2 Segments and Customer Intelligence on the dashboard | Phase 1 | next |
 | 3 Tracking script and journey | public ingest endpoint, WooCommerce webhooks | done |
 | 4 Email (Resend) | Resend API key, verified sender domain | done |
-| 5 WhatsApp Cloud API | Meta WhatsApp Business account, approved templates | planned |
+| 5 WhatsApp Cloud API | Meta WhatsApp Business account, approved templates | done |
 | 6 Automations | queue/cron, Phases 4 and 5 | planned |
 | 7 Attribution and reporting | Phases 3 to 6 | planned |
 
@@ -51,4 +51,5 @@ Written before any CRM code, from reading the real codebase (migrations 0001-001
 - Phase 2 (segments, customer intelligence on the dashboard): done. Needs migration 0013.
 - Phase 3 (tracking script, visitor linking, signed order webhooks, journey timeline, abandoned-cart segment, acquisition channel): done. Needs migration 0014.
 - Phase 4 (email: Resend adapter, transactional order emails, templates, campaigns, consent-checked sending, webhooks, unsubscribe): done. Needs migration 0015. Welcome, abandoned-cart and birthday emails are templates for manual campaigns until Phase 6 automations.
-- Phases 5-7: not started.
+- Phase 5 (WhatsApp Cloud API: provider adapter, template sync, order notifications, campaigns, conversations, message history): done. Needs migration 0016. Only the official Meta Cloud API is implemented; other providers need a new adapter. Abandoned-cart and other automatic messages come with Phase 6.
+- Phases 6-7: not started.

@@ -11,5 +11,5 @@ export const PROJECT_NAV = [
   { slug: 'dashboard', title: 'Dashboard' }, { slug: 'products', title: 'Products' }, { slug: 'unit-economics', title: 'Unit Economics' },
   { slug: 'breakeven-roas', title: 'Breakeven ROAS' }, { slug: 'budget-calculator', title: 'Budget Calculator' }, { slug: 'ab-testing-planner', title: 'AB Testing Planner' },
   { slug: 'campaigns', title: 'Campaigns' }, { slug: 'ad-performance', title: 'Ad Performance' }, { slug: 'orders-returns', title: 'Orders & Returns' },
-  { slug: 'profitability-reports', title: 'Profitability Reports' }, { slug: 'ai-advisor', title: 'AI Advisor' }, { slug: 'customers', title: 'Customers' }, { slug: 'tracking', title: 'Website tracking' }, { slug: 'email', title: 'Email' }, { slug: 'integrations', title: 'Integrations' }, { slug: 'settings', title: 'Project Settings' },
+  { slug: 'profitability-reports', title: 'Profitability Reports' }, { slug: 'ai-advisor', title: 'AI Advisor' }, { slug: 'customers', title: 'Customers' }, { slug: 'tracking', title: 'Website tracking' }, { slug: 'email', title: 'Email' }, { slug: 'whatsapp', title: 'WhatsApp' }, { slug: 'integrations', title: 'Integrations' }, { slug: 'settings', title: 'Project Settings' },
 ] as const;

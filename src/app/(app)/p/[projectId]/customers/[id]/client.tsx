@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, Archive, Mail, MessageCircle, Phone, X } from 'lucide-react';
 import { LIFECYCLE_LABEL, type CustomerMetrics } from '@/lib/crm/metrics';
 import type { Consent, CustomerRecord } from '@/lib/crm/load';
+import { WaConversation } from '@/components/wa-conversation';
+import type { WaMessage } from '@/lib/whatsapp/load';
 import { describeEvent, summarizeJourney, type JourneyEvent } from '@/lib/crm/journey';
 import { normalizePhone } from '@/lib/crm/identity';
 import { isSale, itemsTotal, type Order } from '@/lib/orders';
@@ -17,14 +19,14 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Notice } from '@/components/ui/input';
 
-interface Props { customer: CustomerRecord; orders: Order[]; metrics: CustomerMetrics; consentLog: { channel: string; status: string; source: string | null; created_at: string }[]; journey: JourneyEvent[]; currency: string }
+interface Props { customer: CustomerRecord; orders: Order[]; metrics: CustomerMetrics; consentLog: { channel: string; status: string; source: string | null; created_at: string }[]; journey: JourneyEvent[]; currency: string; projectId: string; waHistory: { messages: WaMessage[]; windowOpen: boolean }; waConnected: boolean }
 const SOURCES = ['Customer asked me directly', 'Opted in at checkout', 'Signed up on my website', 'Imported from my own consented list'];
 const label = (c: Consent) => (c === 'subscribed' ? 'Subscribed' : c === 'unsubscribed' ? 'Unsubscribed' : 'Not asked');
 const addrLine = (a: Record<string, string>) => [a.address_1, a.address_2, a.city, a.state, a.postcode, a.country].filter(Boolean).join(', ');
 const fdate = (s: string) => new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const fdt = (s: string) => (s.length > 10 ? new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : fdate(s));
 
-export function ProfileClient({ customer: c, orders, metrics: m, consentLog, journey, currency }: Props) {
+export function ProfileClient({ customer: c, orders, metrics: m, consentLog, journey, currency, projectId, waHistory, waConnected }: Props) {
   const router = useRouter();
   const { href } = useProject();
   const toast = useToast();
@@ -151,7 +153,11 @@ export function ProfileClient({ customer: c, orders, metrics: m, consentLog, jou
             <dt className="text-charcoal/60">Activity recorded</dt><dd>{js.sessions} visit{js.sessions === 1 ? '' : 's'}, {js.pageViews} page view{js.pageViews === 1 ? '' : 's'}, {js.productViews} product view{js.productViews === 1 ? '' : 's'}, {js.addToCart} add to cart, {js.checkouts} checkout{js.checkouts === 1 ? '' : 's'} started{js.abandoned ? `, ${js.abandoned} left without buying` : ''}</dd>
           </dl>) : <p className="text-sm text-charcoal/60">No website activity is linked to this customer yet. It appears after tracking is installed and they buy from the same browser.</p>}
         <ol className="space-y-2 border-l border-champagne pl-4 text-sm">{events.map((e, i) => <li key={i} className="relative"><span aria-hidden className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-brown" /><span className="text-xs text-charcoal/60">{fdt(e.at)}</span><br />{e.text}</li>)}</ol>
-        <p className="text-xs text-charcoal/60">Orders, payments and refunds come from your store. Website activity is recorded by the tracking script and is linked to this customer only when a purchase from the same browser is verified, so it never includes visits from other devices. Email and WhatsApp messages will appear here once those channels are connected.</p></Card>
+        <p className="text-xs text-charcoal/60">Orders, payments and refunds come from your store. Website activity is recorded by the tracking script and is linked to this customer only when a purchase from the same browser is verified, so it never includes visits from other devices. </p></Card>
+
+      <Card className="space-y-3"><h2 className="font-medium">WhatsApp history</h2>
+        <WaConversation projectId={projectId} customerId={c.id} messages={waHistory.messages} windowOpen={waHistory.windowOpen} optedOut={c.whatsapp_marketing_consent === 'unsubscribed'} connected={waConnected} />
+        <p className="text-xs text-charcoal/60">Messages sent and received through your WhatsApp Business number, with delivery status. Free replies are possible for 24 hours after the customer writes to you.</p></Card>
     </div>
   );
 }

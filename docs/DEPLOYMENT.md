@@ -222,3 +222,23 @@ Rules enforced in the database at send time:
 - Each send has a stable key, so retries and repeated webhooks cannot send twice.
 
 Limits: welcome, abandoned-cart and birthday emails are templates for manual campaigns; automatic sending comes with Phase 6. There is no birthday data yet. Open counts are approximate (mail apps preload images).
+
+## WhatsApp, Phase 5 (migration 0016)
+
+1. Run `supabase/migrations/0016_whatsapp.sql` in the Supabase SQL editor (after 0012-0015). It only adds tables and functions. No new environment variables are needed (it uses `INTEGRATION_ENCRYPTION_KEY`, the service role key and `APP_URL` from earlier phases). Redeploy to Production.
+2. In Meta (developers.facebook.com and Business settings): create a WhatsApp Business Account and register your number. Create a **permanent** access token from a System User with the `whatsapp_business_management` and `whatsapp_business_messaging` permissions (the temporary token expires in 24 hours). Note the **WhatsApp Business Account ID**, the **Phone Number ID** and the app's **App Secret**.
+3. In Andaza open **WhatsApp, WhatsApp settings**, enter the three IDs/secrets and press **Save and check**. Andaza verifies the token against Meta before it says Connected. Token and App Secret are encrypted on the server and never shown again.
+4. Webhook (needed for delivery status, read receipts, customer replies, STOP requests and template approvals): in the Meta app, WhatsApp, Configuration, Edit webhook. Paste the callback URL and the verify token shown in Andaza (the token is shown once; create a new one any time), then subscribe to **messages** and **message_template_status_update**. Every webhook call is checked against the App Secret signature.
+5. **WhatsApp, WA templates**: press **Sync templates**. Templates are written and approved in Meta's WhatsApp Manager; Andaza copies their text and status and sends only approved ones. Supported: text templates with numbered variables ({{1}}, {{2}}) and plain buttons. Templates with media headers, header or button variables, named variables, carousels or one-time codes are listed but cannot be sent from Andaza yet.
+6. On the same page choose which approved template is sent for each order event (received, processing, completed, cancelled, refund, shipping) and what fills each variable, then switch it on. Order messages use the Phase 3 WooCommerce order webhooks, only for changes in the last 48 hours, once per event.
+7. Tick "My checkout asks customers to agree to receive WhatsApp updates about their order" in WhatsApp settings **only if that is true**. Without it, order updates go only to customers marked Subscribed.
+8. Campaigns: **WhatsApp, Campaigns**. Pick an approved template, fill the variables, choose a segment, send or schedule. The same scheduled job as email (`/api/cron/email`, see the Email section) starts scheduled WhatsApp campaigns and retries queued messages.
+
+Rules enforced in the database at send time:
+- Campaigns go only to customers whose WhatsApp consent is **Subscribed** and who have a phone number. Order-update permission is never marketing consent.
+- A customer who replies STOP (or UNSUBSCRIBE, CANCEL, END, QUIT, OPT OUT), or whose message fails with Meta error 131050 (opted out of marketing), is switched to Unsubscribed and receives nothing further, including order updates. An incoming message never grants consent.
+- Templates must be Approved at the moment of sending. A template that was paused or rejected after queuing is skipped.
+- Free-text replies (Conversations page and customer profile) are allowed only within 24 hours of the customer's last message.
+- Each message has a fixed key, so webhook retries cannot send twice. WhatsApp has no idempotency key, so a send that timed out or was interrupted is marked failed and is **not** repeated (it may have been delivered).
+
+Limits: only Meta's official Cloud API is implemented (the adapter interface allows another provider later, but none is built). Abandoned-cart and other automatic messages need Phase 6. Incoming media (photos, voice) is shown as a label, not downloaded. Revenue attribution for campaigns comes in Phase 7.

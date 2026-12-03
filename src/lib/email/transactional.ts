@@ -11,17 +11,19 @@ export const TX_EVENTS = [
   { event: 'shipping_update', label: 'Shipping update', hint: 'Sent when the order moves to a shipped status (for example a custom "Shipped" status).' },
 ] as const;
 export type TxEvent = (typeof TX_EVENTS)[number]['event'];
-export interface TxEmail { event: TxEvent; key: string; to: string; customerName: string; vars: Record<string, string> }
+export interface TxEmail { event: TxEvent; key: string; to: string; phone: string; customerName: string; vars: Record<string, string> }
 const WINDOW_MS = 48 * 3600_000;
 const EMAIL = /^[^@\s<>"]+@[^@\s<>"]+\.[^@\s<>"]+$/;
 const gmt = (v: unknown): number | null => { if (typeof v !== 'string' || !v) return null; const t = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(v) ? v : v + 'Z'); return Number.isFinite(t) ? t : null; };
 const label = (s: string) => { const t = s.replace(/^wc-/, '').replace(/[-_]+/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : ''; };
 
-export function txEmailsFor(o: Record<string, unknown>, ctx: { storeName: string; currency: string; cartUrl: string; now: number }): TxEmail[] {
+export function txEmailsFor(o: Record<string, unknown>, ctx: { storeName: string; currency: string; cartUrl: string; now: number }): TxEmail[] { return txEventsFor(o, ctx, true); }
+/** The order events that call for a customer message. Email needs an address; WhatsApp passes requireEmail = false and uses `phone`. */
+export function txEventsFor(o: Record<string, unknown>, ctx: { storeName: string; currency: string; cartUrl: string; now: number }, requireEmail: boolean): TxEmail[] {
   const id = String(o.id ?? ''); if (!/^\d{1,18}$/.test(id)) return [];
   const billing = (o.billing && typeof o.billing === 'object' ? o.billing : {}) as Record<string, unknown>;
   const to = String(billing.email ?? '').trim();
-  if (!EMAIL.test(to) || to.length > 320) return [];
+  if (requireEmail && (!EMAIL.test(to) || to.length > 320)) return [];
   const status = String(o.status ?? '').replace(/^wc-/, '');
   const created = gmt(o.date_created_gmt), modified = gmt(o.date_modified_gmt) ?? created, completed = gmt(o.date_completed_gmt) ?? modified;
   const recent = (t: number | null) => t !== null && ctx.now - t <= WINDOW_MS && ctx.now - t >= -3600_000;
@@ -32,7 +34,7 @@ export function txEmailsFor(o: Record<string, unknown>, ctx: { storeName: string
   const total = Number(o.total);
   const base: Record<string, string> = { customer_name: name, customer_email: to, order_id: String(o.number ?? id), order_total: Number.isFinite(total) ? fmt(total, ctx.currency) : '', order_status: label(status), store_name: ctx.storeName, product_name: product, cart_url: ctx.cartUrl };
   const out: TxEmail[] = [];
-  const add = (event: TxEvent, key: string, extra: Record<string, string> = {}) => out.push({ event, key: `tx:${id}:${key}`, to, customerName: name, vars: { ...base, ...extra } });
+  const add = (event: TxEvent, key: string, extra: Record<string, string> = {}) => out.push({ event, key: `tx:${id}:${key}`, to, phone: String(billing.phone ?? ''), customerName: name, vars: { ...base, ...extra } });
   const dead = ['cancelled', 'failed', 'trash', 'auto-draft', 'draft', 'checkout-draft', 'refunded'].includes(status);
   if (!dead && recent(created)) add('order_received', 'order_received');
   if (status === 'processing' && recent(modified)) add('order_processing', 'order_processing');

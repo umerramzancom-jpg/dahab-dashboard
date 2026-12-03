@@ -14,7 +14,7 @@ import { appUrl, integrationEnvStatus, keyRing } from './env';
 import { str } from './api';
 
 /** Everyone in a segment (or all customers). Consent is NOT decided here: the database re-checks it for each message. */
-async function audienceOf(admin: SupabaseClient, projectId: string, key: string): Promise<string[]> {
+export async function audienceOf(admin: SupabaseClient, projectId: string, key: string): Promise<string[]> {
   const { data: project } = await admin.from('projects').select('timezone').eq('id', projectId).maybeSingle();
   const [cust, { orders }, seg, ev] = await Promise.all([
     pageAll<CustomerRecord>((f, t) => admin.from('customers').select(CUSTOMER_COLS).eq('project_id', projectId).is('deleted_at', null).order('id').range(f, t)),

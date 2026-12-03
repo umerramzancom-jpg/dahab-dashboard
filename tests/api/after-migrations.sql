@@ -24,3 +24,9 @@ do $$ begin if to_regclass('public.email_connections') is not null then
   grant select, insert, update, delete on email_templates, email_campaigns to authenticated;
   grant select on message_logs, email_suppressions to authenticated;
 end if; end $$;
+do $$ begin if to_regclass('public.whatsapp_connections') is not null then
+  revoke all on whatsapp_connections, whatsapp_templates, whatsapp_rules, whatsapp_campaigns, whatsapp_messages from anon, authenticated;
+  grant select (id, project_id, provider, waba_id, phone_number_id, display_phone, verified_name, quality_rating, tx_optin_confirmed, status, status_detail, last_checked_at, templates_synced_at, created_at, updated_at) on whatsapp_connections to authenticated;
+  grant select on whatsapp_templates, whatsapp_messages to authenticated;
+  grant select, insert, update, delete on whatsapp_rules, whatsapp_campaigns to authenticated;
+end if; end $$;

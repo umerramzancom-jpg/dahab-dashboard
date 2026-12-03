@@ -34,7 +34,7 @@ for (const f of walk('src/app/api').filter((x) => x.endsWith('route.ts'))) {
   else if (f.endsWith('api/track/route.ts')) { if (!/handleTrack\(req\)/.test(t)) problems.push(`${f}: tracking route must use handleTrack()`); }
   else if (f.endsWith('cron/email/route.ts')) { if (!/CRON_SECRET/.test(t) || !/timingSafeEqual/.test(t)) problems.push(`${f}: cron route must verify CRON_SECRET in constant time`); }
   else if (f.includes('api/unsubscribe/')) { if (!/handleUnsubscribe\(req/.test(t)) problems.push(`${f}: unsubscribe route must use handleUnsubscribe()`); }
-  else if (f.includes('api/webhooks/')) { if (!/handle(Webhook|ResendHook)\(req/.test(t)) problems.push(`${f}: webhook route must use handleWebhook() (signature check)`); }
+  else if (f.includes('api/webhooks/')) { if (!/handle(Webhook|ResendHook|WhatsappHook)\(req/.test(t)) problems.push(`${f}: webhook route must use handleWebhook() (signature check)`); }
   else if (f.endsWith('ai/ask/route.ts')) { if (!/handleAsk\(req\)/.test(t)) problems.push(`${f}: AI route must use handleAsk() (same-origin, login, rate limit)`); }
   else if (/export const POST/.test(t) && !/handle\(req/.test(t)) problems.push(`${f}: POST route does not use the shared handle() wrapper`);
 }

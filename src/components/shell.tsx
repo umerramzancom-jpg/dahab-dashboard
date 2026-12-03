@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Calculator, FileBarChart, FileText, Mail, Send, FlaskConical, FolderKanban, Gauge, Layers, LayoutDashboard, LogOut, Megaphone, Menu, Moon, Package, Plug, Radar, Receipt, Scale, Settings, Sparkles, Sun, Target, UserRound, Users, X } from 'lucide-react';
+import { Calculator, FileBarChart, FileText, Mail, MessageCircle, MessagesSquare, Send, FlaskConical, FolderKanban, Gauge, Layers, LayoutDashboard, LogOut, Megaphone, Menu, Moon, Package, Plug, Radar, Receipt, Scale, Settings, Sparkles, Sun, Target, UserRound, Users, X } from 'lucide-react';
 import { BRAND } from '@/lib/brand';
 import { initials } from '@/lib/project';
 import { cn } from '@/lib/utils';
@@ -16,6 +16,7 @@ const GROUPS: { label: string; items: { slug: string; title: string; icon: Icon 
   { label: 'Plan', items: [{ slug: 'products', title: 'Products', icon: Package }, { slug: 'unit-economics', title: 'Unit Economics', icon: Calculator }, { slug: 'breakeven-roas', title: 'Breakeven ROAS', icon: Scale }, { slug: 'budget-calculator', title: 'Budget Calculator', icon: Gauge }, { slug: 'ab-testing-planner', title: 'AB Testing Planner', icon: FlaskConical }] },
   { label: 'Customers', items: [{ slug: 'customers', title: 'Customers', icon: Users }, { slug: 'customers/segments', title: 'Segments', icon: Layers }, { slug: 'tracking', title: 'Website tracking', icon: Radar }] },
   { label: 'Email', items: [{ slug: 'email', title: 'Campaigns', icon: Mail }, { slug: 'email/templates', title: 'Templates', icon: FileText }, { slug: 'email/settings', title: 'Email settings', icon: Send }] },
+  { label: 'WhatsApp', items: [{ slug: 'whatsapp', title: 'Campaigns', icon: MessageCircle }, { slug: 'whatsapp/inbox', title: 'Conversations', icon: MessagesSquare }, { slug: 'whatsapp/templates', title: 'WA templates', icon: FileText }, { slug: 'whatsapp/settings', title: 'WhatsApp settings', icon: Settings }] },
   { label: 'Advertising', items: [{ slug: 'campaigns', title: 'Campaigns', icon: Megaphone }, { slug: 'ad-performance', title: 'Ad Performance', icon: Target }] },
   { label: 'Sales & reports', items: [{ slug: 'orders-returns', title: 'Orders & Returns', icon: Receipt }, { slug: 'profitability-reports', title: 'Profitability Reports', icon: FileBarChart }] },
   { label: 'Setup', items: [{ slug: 'integrations', title: 'Integrations', icon: Plug }, { slug: 'settings', title: 'Project Settings', icon: Settings }] },
@@ -45,7 +46,8 @@ export function Shell({ userName, project, projects = [], children }: Props) {
   const [leaving, setLeaving] = useState(false);
   const logout = async () => { setLeaving(true); await createClient().auth.signOut(); router.replace('/login'); router.refresh(); };
   const link = (href: string, label: string, icon?: React.ReactNode) => {
-    const active = (path === href || path.startsWith(href + '/')) && !(href.endsWith('/customers') && path.startsWith(href + '/segments')), loading = pending === href && !active;
+    const inside = (h: string) => path === h || path.startsWith(h + '/'), deeper = GROUPS.some((g) => g.items.some((n) => { const h = `/p/${project?.id}/${n.slug}`; return h !== href && h.startsWith(href + '/') && inside(h); }));
+    const active = inside(href) && !deeper && !(href.endsWith('/customers') && path.startsWith(href + '/segments')), loading = pending === href && !active;
     return (
       <Link key={href} href={href} onClick={() => { if (!active) setPending(href); setOpen(false); }} aria-current={active ? 'page' : undefined}
         className={cn('group relative flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors hover:bg-champagne/40', active && 'bg-champagne/60 font-medium text-brown', loading && 'bg-champagne/30 text-brown')}>
