@@ -2,6 +2,8 @@ import 'server-only';
 import { NextResponse } from 'next/server';
 import { ingestBrowser, processWebhook, rotateSecret, setupSite, type Reply } from '@/lib/tracking/service';
 import { MAX_BODY } from '@/lib/tracking/validate';
+import { queueOrderEmails } from '@/lib/email/service';
+import { emailDeps } from './email';
 import { adminClient } from './admin';
 import { integrationEnvStatus, keyRing } from './env';
 import { str } from './api';
@@ -30,7 +32,8 @@ export async function handleWebhook(req: Request, siteId: string): Promise<NextR
     if (!integrationEnvStatus().ready) return NextResponse.json({ ok: false }, { status: 503 });
     const raw = await req.text();
     if (raw.length > 1_000_000) return NextResponse.json({ ok: false }, { status: 413 });
-    const r = await processWebhook(adminClient(), keyRing(), siteId, raw, { signature: req.headers.get('x-wc-webhook-signature'), deliveryId: req.headers.get('x-wc-webhook-delivery-id'), topic: req.headers.get('x-wc-webhook-topic') });
+    const r = await processWebhook(adminClient(), keyRing(), siteId, raw, { signature: req.headers.get('x-wc-webhook-signature'), deliveryId: req.headers.get('x-wc-webhook-delivery-id'), topic: req.headers.get('x-wc-webhook-topic') },
+      { onOrder: async (projectId, order, currency) => { await queueOrderEmails(emailDeps(new URL(req.url).origin), projectId, order, currency); } });
     return NextResponse.json(r.body, { status: r.status, headers: { 'cache-control': 'no-store' } });
   } catch (e) { console.error('[webhook] unexpected error:', (e as Error).message); return NextResponse.json({ ok: false }, { status: 500 }); }
 }

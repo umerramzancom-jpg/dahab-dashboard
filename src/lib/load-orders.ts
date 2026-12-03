@@ -1,10 +1,11 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { pageAll } from '@/lib/load-campaigns';
 import type { CostType, Order, OrderStatus, PaymentStatus } from '@/lib/orders';
 
 const N = (v: unknown) => Number(v ?? 0);
-export async function loadOrders(projectId: string): Promise<{ orders: Order[]; error: string | null }> {
-  const supabase = await createClient();
+export async function loadOrders(projectId: string, client?: SupabaseClient): Promise<{ orders: Order[]; error: string | null }> {
+  const supabase = client ?? await createClient();
   const [o0, i, c] = await Promise.all([
     pageAll<Record<string, unknown>>((f, t) => supabase.from('orders').select('id,order_ref,order_date,customer_ref,customer_id,campaign_id,discount,shipping_charged,status,payment_status,refund_amount').eq('project_id', projectId).order('order_date', { ascending: false }).order('id').range(f, t)),
     pageAll<Record<string, unknown>>((f, t) => supabase.from('order_items').select('id,order_id,product_id,product_name,quantity,unit_price,unit_cost_snapshot').eq('project_id', projectId).order('id').range(f, t)),

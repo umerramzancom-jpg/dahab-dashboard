@@ -18,3 +18,9 @@ do $$ begin if to_regclass('public.tracking_sites') is not null then
   grant select, delete on tracking_events to authenticated;
   grant select on visitor_links to authenticated;
 end if; end $$;
+do $$ begin if to_regclass('public.email_connections') is not null then
+  revoke all on email_connections, email_templates, email_campaigns, message_logs, email_suppressions from anon, authenticated;
+  grant select (id, project_id, provider, from_email, from_name, reply_to, postal_address, status, status_detail, domain_status, last_checked_at, created_at, updated_at) on email_connections to authenticated;
+  grant select, insert, update, delete on email_templates, email_campaigns to authenticated;
+  grant select on message_logs, email_suppressions to authenticated;
+end if; end $$;

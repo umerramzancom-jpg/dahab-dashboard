@@ -205,3 +205,20 @@ How it behaves:
 - Abandoned-cart segment: customers who started checkout in the last 30 days and have not bought since. Anonymous visitors who never bought are not identifiable, so they are not in any list.
 
 Fixed in this release: the scheduled sync route (`/api/cron/sync`) and the new public routes are now reachable without a login cookie (the login redirect used to catch them). Check that the Vercel Cron entry and `CRON_SECRET` are set as described above.
+
+## Email, Phase 4 (migration 0015)
+
+1. Run `supabase/migrations/0015_email.sql` in the Supabase SQL editor (after 0012-0014). It only adds tables and functions.
+2. In Vercel set `APP_URL` (for example `https://www.andaza.online`) for **Production**, then redeploy to Production. It is used for unsubscribe links and webhook URLs.
+3. In Resend: verify your sending domain and create an API key. In Andaza open **Email, Email settings**: enter the key, sender name and address (on the verified domain), reply-to, and your **postal address** (required in the footer of promotional emails). Andaza checks the key and domain before it says Connected.
+4. In Resend, Webhooks: add the URL shown in Email settings, subscribe to delivered, bounced, complained, opened and clicked, then paste the signing secret (starts with `whsec_`) into Andaza. Without it, delivery, bounce and open numbers stay empty.
+5. **Email, Templates**: add the starter templates, then turn on the order emails you want (received, processing, completed, cancelled, refunded, shipped). Order emails are sent from the signed WooCommerce order webhooks set up in Phase 3, only for order changes in the last 48 hours, and each order event is emailed once.
+6. **Scheduled campaigns:** Vercel's free plan runs crons once a day. For on-time sends and retries, call `GET /api/cron/email` every 5 minutes with header `Authorization: Bearer <CRON_SECRET>` from a free scheduler such as cron-job.org.
+
+Rules enforced in the database at send time:
+- Promotional email goes only to customers whose email consent is **Subscribed**. Unknown consent is never emailed, and order-email permission is not marketing consent.
+- A customer who unsubscribes (link in every promotional email, plus one-click List-Unsubscribe) or complains has marketing consent withdrawn. Hard bounces and complaints suppress the address for all email.
+- Consent is re-checked when each email is claimed, so someone who withdraws mid-campaign is skipped.
+- Each send has a stable key, so retries and repeated webhooks cannot send twice.
+
+Limits: welcome, abandoned-cart and birthday emails are templates for manual campaigns; automatic sending comes with Phase 6. There is no birthday data yet. Open counts are approximate (mail apps preload images).

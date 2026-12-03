@@ -33,7 +33,7 @@ export async function ingestBrowser(admin: SupabaseClient, raw: string, origin: 
 }
 
 /** Signed WooCommerce order webhook: saves the order like a sync would, links it to a customer, and records the journey events. */
-export async function processWebhook(admin: SupabaseClient, keys: KeyRing, siteId: string, raw: string, h: { signature: string | null; deliveryId: string | null; topic: string | null }): Promise<Reply> {
+export async function processWebhook(admin: SupabaseClient, keys: KeyRing, siteId: string, raw: string, h: { signature: string | null; deliveryId: string | null; topic: string | null }, hooks: { onOrder?: (projectId: string, order: Record<string, unknown>, currency: string) => Promise<void> } = {}): Promise<Reply> {
   const { data: site } = await admin.from('tracking_sites').select('id,user_id,project_id,integration_id,enabled,webhook_secret_enc').eq('id', siteId).maybeSingle();
   if (!site || !site.webhook_secret_enc) return { status: 404, body: { ok: false } };
   let secret: string;
@@ -76,6 +76,7 @@ export async function processWebhook(admin: SupabaseClient, keys: KeyRing, siteI
     if (r.error) console.error('[webhook] events failed:', r.error.message); else stats.events = events.length;
     await admin.rpc('track_link_order', { p_site: site.id, p_order_external_id: String(order.id) });
   }
+  if (stats.saved && hooks.onOrder) { try { await hooks.onOrder(site.project_id, order, project.currency); } catch (e) { console.error('[webhook] order hook failed:', (e as Error).message); } }   // order emails: a problem there never fails the webhook
   if (h.deliveryId) await admin.from('webhook_deliveries').upsert({ site_id: site.id, delivery_id: h.deliveryId.slice(0, 80) }, { onConflict: 'site_id,delivery_id', ignoreDuplicates: true });
   return { status: 200, body: { ok: true, ...stats } };
 }

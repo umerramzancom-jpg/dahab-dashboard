@@ -26,3 +26,13 @@ export function aiEnv(): { token: string; model: string } | null {
   if (token.length < 20 || !/^[a-z0-9][a-z0-9._-]{0,63}\/[a-z0-9][a-z0-9._-]{0,63}$/i.test(model)) return null;
   return { token, model };
 }
+
+/** Public address of this app, for links inside emails (unsubscribe). APP_URL if set, else the Vercel production domain, else the address the request came to. */
+export function appUrl(requestOrigin?: string | null): string {
+  const fromEnv = (process.env.APP_URL ?? '').trim().replace(/\/$/, '');
+  if (/^https?:\/\/[^\s/]+$/i.test(fromEnv)) return fromEnv;
+  const v = (process.env.VERCEL_PROJECT_PRODUCTION_URL ?? '').trim();
+  if (/^[a-z0-9.-]+$/i.test(v) && v) return `https://${v}`;
+  if (requestOrigin && /^https?:\/\/[^\s/]+$/i.test(requestOrigin)) return requestOrigin;
+  throw new Error('APP_URL is not set. Add APP_URL (for example https://www.andaza.online) to your environment variables.');
+}
