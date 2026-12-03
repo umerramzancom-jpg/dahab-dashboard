@@ -16,6 +16,7 @@ import { Input, Notice } from '@/components/ui/input';
 import { CostEditor } from '@/components/cost-editor';
 import { Metric } from '@/components/metric';
 import { useProject } from '@/components/project-context';
+import { Result } from '@/components/toast';
 
 interface Props { userId: string; currency: string; products: ProductWithCosts[]; error: string | null; globals: GlobalCost[]; targets: Targets; needsMigration: boolean }
 type Mode = 'inherit' | 'custom' | 'exclude';
@@ -188,12 +189,12 @@ function Editor({ product, userId, currency, globals, targets, needsMigration }:
             )}
             {pe && <p className="text-xs text-charcoal/70">Status: <span className="font-medium">{VIABILITY_LABEL[pe.viability]}</span>{pe.viability === 'target_unreachable' ? '. It breaks even but cannot reach your desired profit per order at this price and cost.' : ''}</p>}
             <div className="flex flex-wrap gap-2">
-              <Button onClick={saveCosts} disabled={busy}>Save costs to product</Button>
-              <Button variant="outline" onClick={saveSnapshot} disabled={busy}>Save snapshot to history</Button>
+              <Button onClick={saveCosts} loading={busy}>Save costs to product</Button>
+              <Button variant="outline" onClick={saveSnapshot} loading={busy}>Save snapshot to history</Button>
             </div>
           </>
         )}
-        {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+        <Result msg={msg} />
         <p className="text-xs text-charcoal/60">Formulas: Profit before ads = Net revenue − variable non-advertising costs. Break-even ROAS = Net revenue ÷ Profit before ads. Break-even CPA = Profit before ads. Target CPA = Profit before ads − desired profit per order. Percent costs use list price or post-discount revenue as selected. Each expense can be entered only once.</p>
       </div>
     </div>

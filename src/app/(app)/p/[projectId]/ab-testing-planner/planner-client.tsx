@@ -12,6 +12,7 @@ import { Card } from '@/components/ui/card';
 import { Field, Input, Notice } from '@/components/ui/input';
 import { Metric } from '@/components/metric';
 import { useProject } from '@/components/project-context';
+import { Result } from '@/components/toast';
 
 interface Props { userId: string; currency: string; campaigns: Campaign[]; adSets: AdSet[]; ads: Ad[]; initialCampaignId: string; error: string | null }
 const sel = 'h-10 w-full rounded-md border border-champagne bg-cream px-2 text-sm';
@@ -84,9 +85,9 @@ export function PlannerClient({ userId, currency, campaigns, adSets, ads, initia
               <Field label="Start date"><Input type="date" value={gen.start} onChange={(e) => setGen({ ...gen, start: e.target.value })} /></Field>
               <Field label="Shared landing page URL"><Input value={gen.url} onChange={(e) => setGen({ ...gen, url: e.target.value })} /></Field>
             </div>
-            <Button onClick={generate} disabled={busy}>{busy ? 'Creating…' : 'Generate structure'}</Button>
+            <Button onClick={generate} loading={busy}>{busy ? 'Creating…' : 'Generate structure'}</Button>
           </Card>
-          {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+          <Result msg={msg} />
           {sets.map((s) => <AdSetCard key={s.id} s={s} ads={ads.filter((a) => a.ad_set_id === s.id)} userId={userId} onChange={() => router.refresh()} />)}
           <Button variant="outline" onClick={addAdSet}><Plus size={16} />Add ad set</Button>
           <p className="text-xs text-charcoal/60">To compare creatives within the same audience, keep them in one ad set: they share the targeting and differ only by creative. Enter results on <Link className="underline" href={href('/ad-performance')}>Ad Performance</Link>; see winners on the campaign&apos;s results page.</p>

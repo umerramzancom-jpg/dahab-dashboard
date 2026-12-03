@@ -9,6 +9,7 @@ import { profileSchema } from '@/lib/schemas';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Notice } from '@/components/ui/input';
 import type { z } from 'zod';
+import { Result } from '@/components/toast';
 
 type V = z.infer<typeof profileSchema>;
 export function ProfileForm({ userId, email, created, initial }: { userId: string; email: string; created: string; initial: V }) {
@@ -25,7 +26,7 @@ export function ProfileForm({ userId, email, created, initial }: { userId: strin
   };
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      <Result msg={msg} />
       <Field label="Full name" error={errors.fullName?.message}><Input {...register('fullName')} /></Field>
       <Field label="Email (change not supported yet)"><Input value={email} disabled readOnly /></Field>
       <Field label="Business name" error={errors.businessName?.message}><Input {...register('businessName')} /></Field>
@@ -35,7 +36,7 @@ export function ProfileForm({ userId, email, created, initial }: { userId: strin
         </select>
       </Field>
       <p className="text-xs text-brown">Member since {new Date(created).toLocaleDateString()}</p>
-      <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Saving…' : 'Save'}</Button>
+      <Button type="submit" loading={isSubmitting}>{isSubmitting ? 'Saving…' : 'Save'}</Button>
     </form>
   );
 }

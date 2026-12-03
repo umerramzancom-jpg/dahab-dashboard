@@ -17,3 +17,19 @@ button, a, select { -webkit-tap-highlight-color: transparent; }
 .spinner { width: 14px; height: 14px; border-radius: 9999px; border: 2px solid currentColor; border-right-color: transparent; animation: spin-slow .7s linear infinite; }
 table { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .skeleton::after, .spinner { animation: none; } * { transition-duration: 0.01ms !important; } }
+
+/* Wide tables on small screens: shadows on the edges show that there is more to swipe to, and the first column stays in view. */
+.overflow-x-auto { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; background-repeat: no-repeat;
+  background-image: linear-gradient(to right, rgb(var(--c-cream)) 30%, transparent), linear-gradient(to left, rgb(var(--c-cream)) 30%, transparent),
+                    linear-gradient(to right, rgb(var(--c-brown) / .18), transparent), linear-gradient(to left, rgb(var(--c-brown) / .18), transparent);
+  background-position: left center, right center, left center, right center;
+  background-size: 24px 100%, 24px 100%, 10px 100%, 10px 100%;
+  background-attachment: local, local, scroll, scroll; }
+@media (max-width: 767px) {
+  .overflow-x-auto table th:first-child, .overflow-x-auto table td:first-child { position: sticky; left: 0; z-index: 1; background-color: rgb(var(--c-cream)); box-shadow: 1px 0 0 rgb(var(--c-champagne)); }
+  .overflow-x-auto table th, .overflow-x-auto table td { white-space: nowrap; }
+  .overflow-x-auto table td:first-child { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
+}
+.toast { animation: toast-in .22s ease-out; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

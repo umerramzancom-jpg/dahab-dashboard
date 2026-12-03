@@ -56,7 +56,7 @@ export function Shell({ userName, project, projects = [], children }: Props) {
   return (
     <div className="min-h-screen md:flex">
       <a href="#content" className="sr-only z-50 rounded-md bg-brown px-3 py-2 text-cream focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
-      <aside className={cn('fixed inset-y-0 left-0 z-30 flex w-64 flex-col overflow-y-auto border-r border-champagne bg-cream p-4 shadow-xl transition-transform duration-200 md:sticky md:top-0 md:h-screen md:shrink-0 md:translate-x-0 md:shadow-none', open ? 'translate-x-0' : '-translate-x-full')}>
+      <aside className={cn('fixed inset-y-0 left-0 z-30 flex w-64 flex-col overflow-y-auto border-r border-champagne bg-cream p-4 transition-transform duration-200 md:sticky md:top-0 md:h-screen md:shrink-0 md:translate-x-0', open ? 'translate-x-0 shadow-xl' : '-translate-x-full')}>
         <div className="mb-5 flex items-center justify-between">
           <Link href="/projects" className="font-serif text-xl tracking-wide text-brown">{BRAND.name}</Link>
           <button className="md:hidden" aria-label="Close menu" onClick={() => setOpen(false)}><X size={18} /></button>

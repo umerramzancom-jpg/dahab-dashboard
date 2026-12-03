@@ -17,6 +17,8 @@ import { Card } from '@/components/ui/card';
 import { Field, Input, Notice } from '@/components/ui/input';
 import { CostEditor } from '@/components/cost-editor';
 import { useProject } from '@/components/project-context';
+import { Package } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
 
 type V = z.infer<typeof productSchema>;
 interface Props { userId: string; currency: string; products: ProductWithCosts[]; error: string | null }
@@ -68,7 +70,8 @@ export function ProductsClient({ userId, currency, products, error }: Props) {
         </select>
       </div>
       <Card className="overflow-x-auto p-0">
-        <table className="w-full min-w-[720px] text-sm">
+        {products.length === 0 && !editing && (<EmptyState icon={<Package size={22} />} title="Add your first product" action={<Button onClick={() => setEditing('new')}><Plus size={16} />Add product</Button>}>Products hold your selling price and costs. Andaza uses them to work out profit per order, break-even ROAS and daily ad budgets. If your store is connected, products can also arrive through Integrations.</EmptyState>)}
+        <table hidden={products.length === 0 && !editing} className="w-full min-w-[720px] text-sm">
           <thead className="border-b border-champagne text-left text-xs uppercase text-brown">
             <tr><th className="p-3">Product</th><th className="p-3">Price</th><th className="p-3">Pre-marketing costs</th><th className="p-3">Contribution</th><th className="p-3">Breakeven ROAS</th><th className="p-3">Status</th><th className="p-3" /></tr>
           </thead>
@@ -155,7 +158,7 @@ function ProductForm({ userId, currency, product, onDone, onCancel }: {
         </div>
         <div><h3 className="mb-2 text-sm font-medium">Product-specific costs</h3>
           <CostEditor keys={PRODUCT_KEYS} state={costs} onChange={setCosts} errors={costErrors} currency={currency} /></div>
-        <div className="flex gap-2"><Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Saving…' : 'Save product'}</Button><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button></div>
+        <div className="flex gap-2"><Button type="submit" loading={isSubmitting}>{isSubmitting ? 'Saving…' : 'Save product'}</Button><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button></div>
       </form>
     </Card>
   );

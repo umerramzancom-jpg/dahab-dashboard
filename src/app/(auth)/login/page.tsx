@@ -27,7 +27,7 @@ export default function LoginPage() {
       {error && <Notice kind="error">{error}</Notice>}
       <Field label="Email" error={errors.email?.message}><Input type="email" autoComplete="email" {...register('email')} /></Field>
       <Field label="Password" error={errors.password?.message}><Input type="password" autoComplete="current-password" {...register('password')} /></Field>
-      <Button type="submit" className="w-full" disabled={isSubmitting}>{isSubmitting ? 'Logging in…' : 'Log in'}</Button>
+      <Button type="submit" className="w-full" loading={isSubmitting}>{isSubmitting ? 'Logging in…' : 'Log in'}</Button>
       <div className="flex justify-between text-sm"><Link href="/forgot-password" className="underline">Forgot password?</Link><Link href="/signup" className="underline">Create account</Link></div>
     </form>
   );

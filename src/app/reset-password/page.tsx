@@ -29,7 +29,7 @@ export default function ResetPage() {
           {error && <Notice kind="error">{error}</Notice>}
           <Field label="New password" error={errors.password?.message}><Input type="password" autoComplete="new-password" {...register('password')} /></Field>
           <Field label="Confirm password" error={errors.confirm?.message}><Input type="password" autoComplete="new-password" {...register('confirm')} /></Field>
-          <Button type="submit" className="w-full" disabled={isSubmitting}>{isSubmitting ? 'Saving…' : 'Update password'}</Button>
+          <Button type="submit" className="w-full" loading={isSubmitting}>{isSubmitting ? 'Saving…' : 'Update password'}</Button>
         </form>
       </Card>
     </main>

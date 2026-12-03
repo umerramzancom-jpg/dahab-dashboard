@@ -12,6 +12,7 @@ import { fmtNum } from '@/lib/money';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field, Input, Notice } from '@/components/ui/input';
+import { Result } from '@/components/toast';
 
 type AnySync = SyncResult | MetaSyncResult;
 interface Props { projectId: string; currency: string; timezone: string; ready: boolean; missing: string[]; cronConfigured: boolean; metaConfigured: boolean; metaSession?: string; metaError?: string; integrations: IntegrationView[]; runs: RunView[]; error: string | null }
@@ -130,16 +131,16 @@ function IntegrationCard({ projectId, i, runs, timezone, currency }: { projectId
       {unmapped.length > 0 && <Notice kind="ok">The store uses order statuses Andaza does not know yet ({unmapped.join(', ')}). They are imported as &quot;confirmed, unpaid&quot; (never as a sale). Map them in Settings so profit is right.</Notice>}
       {(paused || metaPaused) && !busy && !disconnected && <Notice kind="ok">A previous sync was paused part-way. Press Sync now to continue it.</Notice>}
       {progress && <Notice kind="ok">{progress}</Notice>}
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      <Result msg={msg} />
 
       <div className="flex flex-wrap gap-2">
-        {!disconnected && <Button disabled={busy} onClick={() => run('incremental')}><RefreshCw size={16} className={busy ? 'animate-spin' : ''} />{busy ? 'Syncing…' : paused ? 'Continue sync' : 'Sync now'}</Button>}
-        {!disconnected && <Button variant="outline" disabled={busy} onClick={() => run('full')}>Full resync</Button>}
-        {!meta && (disconnected || i.status === 'needs_attention') && <Button variant={disconnected ? 'primary' : 'outline'} disabled={busy} onClick={() => setOpen(open === 'keys' ? null : 'keys')}><KeyRound size={16} />{disconnected ? 'Reconnect' : 'Update API keys'}</Button>}
+        {!disconnected && <Button loading={busy} onClick={() => run('incremental')}><RefreshCw size={16} className={busy ? 'animate-spin' : ''} />{busy ? 'Syncing…' : paused ? 'Continue sync' : 'Sync now'}</Button>}
+        {!disconnected && <Button variant="outline" loading={busy} onClick={() => run('full')}>Full resync</Button>}
+        {!meta && (disconnected || i.status === 'needs_attention') && <Button variant={disconnected ? 'primary' : 'outline'} loading={busy} onClick={() => setOpen(open === 'keys' ? null : 'keys')}><KeyRound size={16} />{disconnected ? 'Reconnect' : 'Update API keys'}</Button>}
         {meta && (disconnected || i.status === 'needs_attention' || tok?.state === 'expired' || tok?.state === 'soon') && <a href={`/api/integrations/meta/start?projectId=${encodeURIComponent(projectId)}${disconnected ? '' : `&integrationId=${encodeURIComponent(i.id)}`}`} className="inline-flex h-10 items-center gap-2 rounded-md border border-brown px-4 text-sm font-medium text-brown hover:bg-champagne/40"><KeyRound size={16} />{disconnected ? 'Reconnect' : 'Reconnect with Meta'}</a>}
-        <Button variant="outline" disabled={busy} onClick={() => setOpen(open === 'settings' ? null : 'settings')}><Settings2 size={16} />Settings</Button>
+        <Button variant="outline" loading={busy} onClick={() => setOpen(open === 'settings' ? null : 'settings')}><Settings2 size={16} />Settings</Button>
         <Button variant="outline" onClick={() => setOpen(open === 'history' ? null : 'history')}><History size={16} />History</Button>
-        {!disconnected && <Button variant="ghost" disabled={busy} onClick={disconnect}><Link2Off size={16} />Disconnect</Button>}
+        {!disconnected && <Button variant="ghost" loading={busy} onClick={disconnect}><Link2Off size={16} />Disconnect</Button>}
       </div>
       {disconnected && <p className="text-xs text-charcoal/60">Disconnected {formatWhen(i.disconnected_at, timezone)}. {meta ? 'Imported campaigns and results are kept. Reconnect to resume (you may choose the same ad account again).' : 'Imported products and orders are kept. Reconnect with API keys for the same store to resume.'}</p>}
 
@@ -165,7 +166,7 @@ function KeyForm({ id, onDone }: { id: string; onDone: () => void }) {
         <Field label="Consumer key"><Input value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} /></Field>
         <Field label="Consumer secret"><Input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="new-password" spellCheck={false} /></Field>
       </div>
-      <Button disabled={busy || !key.trim() || !secret.trim()} onClick={go}>{busy ? 'Checking…' : 'Save keys and reconnect'}</Button>
+      <Button loading={busy} disabled={!key.trim() || !secret.trim()} onClick={go}>{busy ? 'Checking…' : 'Save keys and reconnect'}</Button>
     </div>
   );
 }
@@ -199,7 +200,7 @@ function SettingsPanel({ i, currency, onSaved }: { i: IntegrationView; currency:
 
   return (
     <div className="space-y-4 rounded-md border border-champagne p-3">
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      <Result msg={msg} />
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Import orders from"><select className={`${sel} w-full`} value={since} onChange={(e) => setSince(e.target.value)}>{[['30', 'the last 30 days'], ['90', 'the last 90 days'], ['180', 'the last 6 months'], ['365', 'the last year'], ['1095', 'the last 3 years'], ['all', 'all history']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
@@ -225,7 +226,7 @@ function SettingsPanel({ i, currency, onSaved }: { i: IntegrationView; currency:
         </div>
         <div className="mt-2 flex gap-2"><Input className="max-w-xs" placeholder="Add a custom status, e.g. out-for-delivery" value={custom} onChange={(e) => setCustom(e.target.value)} /><Button variant="outline" onClick={addCustom}>Add</Button></div>
       </div>
-      <Button disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save settings'}</Button>
+      <Button loading={busy} onClick={save}>{busy ? 'Saving…' : 'Save settings'}</Button>
     </div>
   );
 }
@@ -322,7 +323,7 @@ function MetaSettingsPanel({ i, projectCurrency, onSaved }: { i: IntegrationView
   };
   return (
     <div className="space-y-3 rounded-md border border-champagne p-3">
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      <Result msg={msg} />
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="First sync / full resync reads"><select className={`${sel} w-full`} value={days} onChange={(e) => setDays(e.target.value)}>{[['30', 'the last 30 days'], ['60', 'the last 60 days'], ['90', 'the last 90 days'], ['180', 'the last 6 months'], ['365', 'the last year']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
@@ -331,7 +332,7 @@ function MetaSettingsPanel({ i, projectCurrency, onSaved }: { i: IntegrationView
       {convert && <div className="max-w-sm"><Field label={`Conversion rate: 1 ${cfg.currency} = how many ${projectCurrency}?`}><Input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="e.g. 285" /></Field>
         <p className="mt-1 text-xs text-charcoal/70">This ad account bills in {cfg.currency}. Spend and Meta-reported purchase value are multiplied by this rate when imported. Use the rate you really pay (for example your Payoneer rate including fees) for the most accurate profit.</p></div>}
       <p className="text-xs text-charcoal/70">Andaza reads campaign-level daily results only (spend, impressions, reach, link clicks, landing page views, add to cart, checkout, purchases and purchase value). It never changes anything in your ad account. Link each imported campaign to a product on the Campaigns page so product-level profitability includes its spend.</p>
-      <Button disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save settings'}</Button>
+      <Button loading={busy} onClick={save}>{busy ? 'Saving…' : 'Save settings'}</Button>
     </div>
   );
 }
@@ -407,7 +408,7 @@ function AddMeta({ projectId, currency, configured, ready, sessionId, errorCode 
             <div className="max-w-sm rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900"><Field label={`Conversion rate: 1 ${a.currency} = how many ${currency}?`}><Input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="e.g. 285" /></Field>
               <p className="mt-1 text-xs">This account bills in {a.currency}, this project in {currency}. Spend and Meta-reported purchase value are multiplied by this rate. Use the rate you really pay (for example your Payoneer rate including fees). You can change it later in Settings.</p></div>); })()}
           {!info.renewing && <Field label="Name (optional)"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Defaults to the ad account name" autoComplete="off" /></Field>}
-          <div className="flex gap-2"><Button disabled={busy || !pick} onClick={connect}>{busy ? 'Connecting…' : 'Connect and import'}</Button><Button variant="outline" disabled={busy} onClick={leave}>Cancel</Button></div>
+          <div className="flex gap-2"><Button loading={busy} disabled={!pick} onClick={connect}>{busy ? 'Connecting…' : 'Connect and import'}</Button><Button variant="outline" loading={busy} onClick={leave}>Cancel</Button></div>
         </div>)}
       {!info && <a href={configured && ready ? `/api/integrations/meta/start?projectId=${encodeURIComponent(projectId)}` : undefined} aria-disabled={!configured || !ready}
         className={`inline-flex h-10 items-center gap-2 rounded-md bg-brown px-4 text-sm font-medium text-cream ${configured && ready ? 'hover:opacity-90' : 'pointer-events-none opacity-50'}`}><Megaphone size={16} />Connect Meta Ads</a>}

@@ -78,7 +78,7 @@ export function AdvisorClient({ configured }: { configured: boolean }) {
           <textarea id="ai-q" value={q} onChange={(e) => setQ(e.target.value)} maxLength={1000} rows={2} placeholder="e.g. Which campaign should I stop?" disabled={!configured}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } }}
             className="min-h-[44px] flex-1 resize-none rounded-lg border border-champagne bg-cream px-3 py-2 text-sm text-charcoal outline-none focus:border-brown" />
-          <Button type="button" onClick={ask} disabled={busy || !q.trim() || !configured} aria-label="Send"><Send className="h-4 w-4" /></Button>
+          <Button type="button" onClick={ask} loading={busy} disabled={!q.trim() || !configured} aria-label="Send"><Send className="h-4 w-4" /></Button>
         </div>
         {msgs.length === 0 && <div className="mt-3 flex flex-wrap gap-2">{EXAMPLES.map((x) => <button key={x} type="button" disabled={!configured} onClick={() => setQ(x)} className="rounded-full border border-champagne px-3 py-1 text-xs text-charcoal/70 hover:bg-champagne/30 disabled:opacity-50">{x}</button>)}</div>}
         <div className="mt-3 flex items-center justify-between gap-3 text-xs text-charcoal/50">

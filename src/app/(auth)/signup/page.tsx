@@ -33,7 +33,7 @@ export default function SignupPage() {
       <Field label="Full name" error={errors.fullName?.message}><Input autoComplete="name" {...register('fullName')} /></Field>
       <Field label="Email" error={errors.email?.message}><Input type="email" autoComplete="email" {...register('email')} /></Field>
       <Field label="Password" error={errors.password?.message}><Input type="password" autoComplete="new-password" {...register('password')} /></Field>
-      <Button type="submit" className="w-full" disabled={isSubmitting}>{isSubmitting ? 'Creating…' : 'Sign up'}</Button>
+      <Button type="submit" className="w-full" loading={isSubmitting}>{isSubmitting ? 'Creating…' : 'Sign up'}</Button>
       <p className="text-sm">Already registered? <Link href="/login" className="underline">Log in</Link></p>
     </form>
   );

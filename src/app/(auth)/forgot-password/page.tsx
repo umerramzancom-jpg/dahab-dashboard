@@ -26,7 +26,7 @@ export default function ForgotPage() {
       <h2 className="text-lg font-medium">Reset password</h2>
       {error && <Notice kind="error">{error}</Notice>}
       <Field label="Email" error={errors.email?.message}><Input type="email" autoComplete="email" {...register('email')} /></Field>
-      <Button type="submit" className="w-full" disabled={isSubmitting}>{isSubmitting ? 'Sending…' : 'Send reset link'}</Button>
+      <Button type="submit" className="w-full" loading={isSubmitting}>{isSubmitting ? 'Sending…' : 'Send reset link'}</Button>
       <Link href="/login" className="block text-sm underline">Back to login</Link>
     </form>
   );

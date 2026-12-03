@@ -18,6 +18,8 @@ import { Card } from '@/components/ui/card';
 import { Field, Input, Notice } from '@/components/ui/input';
 import { Metric } from '@/components/metric';
 import { useProject } from '@/components/project-context';
+import { Result } from '@/components/toast';
+import { usePending } from '@/lib/use-pending';
 
 interface Props { currency: string; campaign: Campaign; product: ProductWithCosts | null; adSets: AdSet[]; ads: Ad[]; metrics: MetricRow[]; orders: Order[]; error: string | null }
 const OPT = { countShipping: true, writeOffReturnedCost: false };
@@ -38,11 +40,12 @@ export function ResultsClient({ currency, campaign, product, adSets, ads, metric
   }), [campaign, product, adSets, ads, metrics, orders, mult, minP, minS, minD]); // eslint-disable-line react-hooks/exhaustive-deps
   const { ue, be, target, total, real } = rep;
 
-  const saveRules = async () => {
+  const _saveRules = async () => {
     if (!rulesOk) return setMsg({ kind: 'error', text: 'Check the thresholds: multiplier above 0, whole numbers for purchases and days, spend 0 or more.' });
     const { error } = await createClient().from('campaigns').update({ winning_multiplier: mult, min_purchases: minP, min_spend: minS, min_days: minD }).eq('id', campaign.id);
     setMsg(error ? { kind: 'error', text: error.message } : { kind: 'ok', text: 'Thresholds saved to this campaign.' }); router.refresh();
   };
+  const [saveRules, saveRulesBusy] = usePending(_saveRules);
   const exportCsv = () => downloadCsv(`andaza-${campaign.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-results.csv`, REPORT_CSV_HEADERS, reportCsvRows(rep));
   const exportPdf = async () => {
     setPdfBusy(true);
@@ -122,7 +125,7 @@ export function ResultsClient({ currency, campaign, product, adSets, ads, metric
           <li><strong>Potential winner:</strong> at or above target, but a minimum (purchases, spend or days) isn&apos;t met, or estimated contribution after ads is not positive.</li>
           <li><strong>Confirmed testing winner:</strong> at or above target, all minimums met, and estimated contribution after ads is positive. It is a testing label, not a guarantee of future profit.</li>
         </ul>
-        <div className="flex items-center gap-2"><Button onClick={saveRules}>Save thresholds</Button>{msg && <Notice kind={msg.kind}>{msg.text}</Notice>}</div>
+        <div className="flex items-center gap-2"><Button onClick={saveRules} loading={saveRulesBusy}>Save thresholds</Button><Result msg={msg} /></div>
         <p className="text-xs text-charcoal/60">Changes apply to the tables, CSV and PDF immediately; Save keeps them for next time.</p>
       </Card>
 

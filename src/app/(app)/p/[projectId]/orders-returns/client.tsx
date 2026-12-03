@@ -18,6 +18,9 @@ import { Card } from '@/components/ui/card';
 import { Field, Input, Notice } from '@/components/ui/input';
 import { Metric } from '@/components/metric';
 import { useProject } from '@/components/project-context';
+import { Result } from '@/components/toast';
+import { Receipt } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
 
 const nn = z.string().refine((v) => v.trim() === '' || (Number.isFinite(Number(v)) && Number(v) >= 0), '0 or more');
 const itemS = z.object({ productId: z.string(), name: z.string().trim().min(1, 'Name required'), qty: z.string().regex(/^[1-9]\d*$/, 'Whole number, 1+'), price: nn, cost: nn });
@@ -92,7 +95,8 @@ export function OrdersClient({ currency, products, campaigns, orders, error }: P
         <Input type="date" aria-label="From date" className="w-40" value={from} onChange={(e) => setFrom(e.target.value)} /><Input type="date" aria-label="To date" className="w-40" value={to} onChange={(e) => setTo(e.target.value)} />
       </div>
       <Card className="overflow-x-auto p-0">
-        <table className="w-full min-w-[1000px] text-sm">
+        {orders.length === 0 && !editing && !importing && (<EmptyState icon={<Receipt size={22} />} title="No orders yet" action={<><Button onClick={() => { setEditing('new'); setImporting(false); }}><Plus size={16} />Add order</Button><Button variant="outline" onClick={() => { setImporting(true); setEditing(null); }}><Upload size={16} />Import CSV</Button></>}>Orders show what you really collected, including returns and refunds. Add one by hand, import a CSV, or connect your WooCommerce store under Integrations.</EmptyState>)}
+        <table hidden={orders.length === 0 && !editing && !importing} className="w-full min-w-[1000px] text-sm">
           <thead className="border-b border-champagne text-left text-xs uppercase text-brown"><tr>{['Order', 'Date', 'Customer', 'Campaign', 'Items', 'Order revenue', 'Status', 'Payment', 'Refund', 'Costs entered', ''].map((h) => <th key={h} className="p-2">{h}</th>)}</tr></thead>
           <tbody>
             {rows.length === 0 && <tr><td colSpan={11} className="p-6 text-center text-charcoal/60">{orders.length === 0 ? 'No orders yet. Add one or import a CSV.' : 'No orders match the filters.'}</td></tr>}
@@ -179,7 +183,7 @@ function OrderForm({ order, products, campaigns, currency, onDone, onCancel }: {
           <div className="grid gap-3 sm:grid-cols-3 md:grid-cols-6">{COST_FIELDS.map(([k, l]) => <Field key={k} label={l} error={errors[k]?.message}><Input inputMode="decimal" {...register(k)} /></Field>)}</div>
         </div>
         {warnings.length > 0 && <Notice kind="error">Check: {warnings.join(' ')}</Notice>}
-        <div className="flex gap-2"><Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Saving…' : 'Save order'}</Button><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button></div>
+        <div className="flex gap-2"><Button type="submit" loading={isSubmitting}>{isSubmitting ? 'Saving…' : 'Save order'}</Button><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button></div>
       </form>
     </Card>
   );
@@ -228,10 +232,10 @@ function ImportPanel({ products, campaigns, onDone }: { products: ProductWithCos
           <p><strong>{parsed.orders.length}</strong> of {parsed.totalOrders} orders are valid{parsed.errors.length > 0 && <>, <strong className="text-red-800">{parsed.errors.length} problem(s)</strong></>}{parsed.warnings.length > 0 && <>, <strong className="text-amber-800">{parsed.warnings.length} warning(s)</strong></>}.</p>
           {parsed.errors.length > 0 && <ul className="max-h-48 list-disc overflow-y-auto pl-5 text-xs text-red-800">{parsed.errors.slice(0, 50).map((e, i) => <li key={i}>Line {e.line}{e.ref && ` (${e.ref})`}: {e.message}</li>)}{parsed.errors.length > 50 && <li>…and {parsed.errors.length - 50} more</li>}</ul>}
           {parsed.warnings.length > 0 && <ul className="max-h-32 list-disc overflow-y-auto pl-5 text-xs text-amber-800">{parsed.warnings.slice(0, 20).map((e, i) => <li key={i}>Line {e.line} ({e.ref}): {e.message}</li>)}</ul>}
-          <Button onClick={run} disabled={busy || parsed.orders.length === 0}>{busy ? 'Importing…' : `Import ${parsed.orders.length} valid orders`}</Button>
+          <Button onClick={run} loading={busy} disabled={parsed.orders.length === 0}>{busy ? 'Importing…' : `Import ${parsed.orders.length} valid orders`}</Button>
         </div>
       )}
-      {result && <Notice kind={result.kind}>{result.text}</Notice>}
+      <Result msg={result} />
     </Card>
   );
 }

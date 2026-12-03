@@ -13,6 +13,7 @@ import { projectSchema } from '@/lib/schemas';
 import { Avatar } from '@/components/shell';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Notice } from '@/components/ui/input';
+import { useToast } from '@/components/toast';
 
 type V = z.infer<typeof projectSchema>;
 const sel = 'h-10 w-full rounded-md border border-champagne bg-cream px-3 text-sm';
@@ -24,6 +25,7 @@ export function ProjectForm({ mode, userId, defaultCurrency = 'PKR', project, lo
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
+  const toast = useToast();
   const [file, setFile] = useState<File | null>(null);
   const [removeLogo, setRemoveLogo] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
@@ -76,7 +78,7 @@ export function ProjectForm({ mode, userId, defaultCurrency = 'PKR', project, lo
       if (!error) await supabase.storage.from(LOGO_BUCKET).remove([oldPath]);
     }
     if (mode === 'create') { router.push(`/p/${id}/dashboard`); router.refresh(); return; }
-    if (logoMsg) setError(logoMsg); else setOk(true);
+    if (logoMsg) setError(logoMsg); else { setOk(true); toast.success('Project saved.'); }
     setFile(null); setRemoveLogo(false); if (fileRef.current) fileRef.current.value = '';
     router.refresh(); onSaved?.();
   };
@@ -86,8 +88,7 @@ export function ProjectForm({ mode, userId, defaultCurrency = 'PKR', project, lo
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
       {error && <Notice kind="error">{error}</Notice>}
-      {ok && <Notice kind="ok">Project saved.</Notice>}
-      <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-2">
         <Field label="Project name *" error={errors.name?.message}><Input {...register('name')} placeholder="e.g. My Online Store" autoComplete="off" /></Field>
         <Field label="Website URL" error={errors.websiteUrl?.message}><Input {...register('websiteUrl')} placeholder="https://yourstore.com" inputMode="url" autoComplete="off" /></Field>
         <Field label="Business name" error={errors.businessName?.message}><Input {...register('businessName')} autoComplete="off" /></Field>
@@ -117,7 +118,7 @@ export function ProjectForm({ mode, userId, defaultCurrency = 'PKR', project, lo
       </div>
       {mode === 'edit' && <p className="text-xs text-charcoal/60">Changing the currency only changes how amounts are labelled and formatted. Existing amounts are <strong>not converted</strong>.</p>}
       <div className="flex gap-2">
-        <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Saving…' : mode === 'create' ? 'Create project' : 'Save changes'}</Button>
+        <Button type="submit" loading={isSubmitting}>{isSubmitting ? 'Saving…' : mode === 'create' ? 'Create project' : 'Save changes'}</Button>
         {mode === 'create' && <Button type="button" variant="outline" onClick={() => router.push('/projects')}>Cancel</Button>}
       </div>
     </form>

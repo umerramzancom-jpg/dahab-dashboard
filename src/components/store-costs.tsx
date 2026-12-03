@@ -6,6 +6,7 @@ import { GLOBAL_DEFS, GLOBAL_KEYS, validateGlobal, type Allocation, type GlobalC
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Notice } from '@/components/ui/input';
+import { Result } from '@/components/toast';
 
 interface Props { userId: string; projectId: string; currency: string; globals: GlobalCost[]; targets: Targets; needsMigration: boolean; detail?: string }
 interface Draft { key: string; label: string; enabled: boolean; fixed: string; pct: string; pctBasis: PctBasis; allocation: Allocation }
@@ -104,8 +105,8 @@ export function StoreCosts({ userId, projectId, currency, globals, targets, need
         </div>
         <p className="text-xs text-charcoal/60">If both a profit amount and a margin are set, the larger profit is used. Target CPA = profit before ads − desired profit. Recommended daily testing budget = target CPA × the multiples above.</p>
       </div>
-      <Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save store costs'}</Button>
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      <Button onClick={save} loading={busy}>{busy ? 'Saving…' : 'Save store costs'}</Button>
+      <Result msg={msg} />
     </Card>
   );
 }

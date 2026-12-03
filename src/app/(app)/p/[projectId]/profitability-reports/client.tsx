@@ -12,6 +12,8 @@ import { Card } from '@/components/ui/card';
 import { Field, Input, Notice } from '@/components/ui/input';
 import { Metric } from '@/components/metric';
 import { useProject } from '@/components/project-context';
+import { Result } from '@/components/toast';
+import { usePending } from '@/lib/use-pending';
 
 interface Props { userId: string; currency: string; campaigns: Campaign[]; adSets: AdSet[]; ads: Ad[]; metrics: MetricRow[]; orders: Order[]; error: string | null }
 
@@ -40,7 +42,7 @@ export function ProfitClient({ userId, currency, campaigns, adSets, ads, metrics
   }, [orders, metrics, campaigns, adSets, ads, scope, from, to, countShipping, writeOff]);
   const { p, b, att } = r;
 
-  const save = async () => {
+  const _save = async () => {
     const title = `${scope ? campaigns.find((c) => c.id === scope)?.name : 'All business'} profit ${from || 'start'} to ${to || 'today'}`;
     const { error } = await createClient().from('saved_reports').insert({
       user_id: userId, project_id: project.id, campaign_id: scope || null, title, kind: 'campaign_profit',
@@ -48,6 +50,7 @@ export function ProfitClient({ userId, currency, campaigns, adSets, ads, metrics
     });
     setMsg(error ? { kind: 'error', text: error.message } : { kind: 'ok', text: 'Snapshot saved. Find it under Saved snapshots below.' });
   };
+  const [save, saveBusy] = usePending(_save);
 
   const line = (label: string, v: number, o?: { sign?: '−' | '+'; bold?: boolean; note?: string }) => (
     <tr className="border-b border-champagne/60 last:border-0">
@@ -128,7 +131,7 @@ export function ProfitClient({ userId, currency, campaigns, adSets, ads, metrics
               <li>Order cost snapshots keep past profit stable when you later change product costs.</li>
             </ul>
           </Card>
-          <div className="flex items-center gap-2"><Button onClick={save}>Save snapshot</Button>{msg && <Notice kind={msg.kind}>{msg.text}</Notice>}</div>
+          <div className="flex items-center gap-2"><Button onClick={save} loading={saveBusy}>Save snapshot</Button><Result msg={msg} /></div>
         </div>
       </div>
       <p className="text-xs text-charcoal/60">Funnel in this scope: placed {r.f.placed} · confirmed {r.f.confirmed} · shipped {r.f.shipped} · delivered {r.f.delivered} · collected {r.f.collected} · cancelled {r.f.cancelled} · returned {r.f.returned} · RTO {r.f.rto}.</p>

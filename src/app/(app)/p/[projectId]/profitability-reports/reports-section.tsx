@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field, Input, Notice } from '@/components/ui/input';
 import { useProject } from '@/components/project-context';
+import { Result } from '@/components/toast';
 
 interface Snapshot { id: string; title: string; kind: string; created_at: string; snapshot: unknown }
 interface Props { currency: string; campaigns: Campaign[]; adSets: AdSet[]; ads: Ad[]; metrics: MetricRow[]; orders: Order[]; products: ProductWithCosts[]; snapshots: Snapshot[] }
@@ -93,7 +94,7 @@ export function ReportsSection({ currency, campaigns, adSets, ads, metrics, orde
 
   return (
     <div className="space-y-6">
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      <Result msg={msg} />
       <section className="space-y-3">
         <h2 className="font-serif text-xl text-brown">Campaign reports</h2>
         <Card className="overflow-x-auto p-0">

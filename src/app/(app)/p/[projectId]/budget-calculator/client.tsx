@@ -12,6 +12,8 @@ import { Card } from '@/components/ui/card';
 import { Field, Input, Notice } from '@/components/ui/input';
 import { Metric } from '@/components/metric';
 import { useProject } from '@/components/project-context';
+import { Result } from '@/components/toast';
+import { usePending } from '@/lib/use-pending';
 
 interface Plan { id: string; name: string; product_id: string | null; ad_sets: number; ads_per_ad_set: number; daily_budget_per_ad_set: number; testing_days: number; used_heuristic: boolean; created_at: string }
 interface Props { userId: string; currency: string; products: ProductWithCosts[]; plans: Plan[]; error: string | null }
@@ -43,7 +45,7 @@ export function BudgetClient({ userId, currency, products, plans, error }: Props
   const cd = num(customDaily), ec = num(expCpa);
   const custom = cd !== null && cd >= 0 ? budgetVsCpa(cd, maxCpa ?? 0) : null;
 
-  const save = async () => {
+  const _save = async () => {
     if (!plan || !inputsOk) return;
     if (!name.trim()) return setMsg({ kind: 'error', text: 'Give the plan a name.' });
     const { error } = await createClient().from('budget_plans').insert({
@@ -53,6 +55,7 @@ export function BudgetClient({ userId, currency, products, plans, error }: Props
     if (error) return setMsg({ kind: 'error', text: error.message });
     setMsg({ kind: 'ok', text: 'Plan saved.' }); setName(''); router.refresh();
   };
+  const [save, saveBusy] = usePending(_save);
   const del = async (id: string) => {
     const { error } = await createClient().from('budget_plans').delete().eq('id', id);
     if (error) return setMsg({ kind: 'error', text: error.message });
@@ -97,11 +100,11 @@ export function BudgetClient({ userId, currency, products, plans, error }: Props
             )}
             <div className="flex flex-wrap items-end gap-2">
               <Field label="Plan name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-              <Button onClick={save}>Save plan</Button>
+              <Button onClick={save} loading={saveBusy}>Save plan</Button>
             </div>
           </>
         )}
-        {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+        <Result msg={msg} />
       </Card>
 
       <Card className="space-y-3">

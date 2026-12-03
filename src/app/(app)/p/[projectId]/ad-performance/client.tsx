@@ -20,6 +20,9 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field, Input, Notice } from '@/components/ui/input';
 import { useProject } from '@/components/project-context';
+import { Result } from '@/components/toast';
+import { Target } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
 
 type V = z.infer<typeof metricSchema>;
 interface Props { userId: string; currency: string; products: ProductWithCosts[]; campaigns: Campaign[]; adSets: AdSet[]; ads: Ad[]; metrics: MetricRow[]; error: string | null }
@@ -128,10 +131,10 @@ export function PerformanceClient({ userId, currency, products, campaigns, adSet
           </div>
           {warns.length > 0 && <Notice kind="error">Check these (you can still save): {warns.join(' ')}</Notice>}
           <p className="text-xs text-charcoal/60">One row per campaign, ad set or ad per day. Pick the same level every day, since totals use the highest level present to avoid double counting. Audience and creative come from the ad set and ad you pick.</p>
-          <div className="flex gap-2"><Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Saving…' : editingId ? 'Update row' : 'Save row'}</Button>
+          <div className="flex gap-2"><Button type="submit" loading={isSubmitting}>{isSubmitting ? 'Saving…' : editingId ? 'Update row' : 'Save row'}</Button>
             {editingId && <Button type="button" variant="outline" onClick={() => { setEditingId(null); reset({ ...EMPTY, date: today() }); }}>Cancel edit</Button>}</div>
         </form>
-        {msg && <div className="mt-3"><Notice kind={msg.kind}>{msg.text}</Notice></div>}
+        <div className="mt-3 empty:hidden"><Result msg={msg} /></div>
       </Card>
 
       <div className="flex flex-wrap items-end gap-2">
@@ -145,7 +148,8 @@ export function PerformanceClient({ userId, currency, products, campaigns, adSet
         </Card>
       )}
       <Card className="overflow-x-auto p-0">
-        <table className="w-full min-w-[1400px] text-sm">
+        {metrics.length === 0 && (<EmptyState icon={<Target size={22} />} title="No ad results yet" action={<Link href={href('/integrations')} className="inline-flex h-10 items-center rounded-md bg-brown px-4 text-sm font-medium text-cream hover:bg-brown/90">Connect Meta Ads</Link>}>Add a day of results with the form above, or connect Meta Ads under Integrations to import spend and purchases for every campaign automatically.</EmptyState>)}
+        <table hidden={metrics.length === 0} className="w-full min-w-[1400px] text-sm">
           <thead className="border-b border-champagne text-left text-xs uppercase text-brown"><tr>
             {['Date', 'Campaign', 'Ad set', 'Ad', 'Level', 'Audience', 'Creative', 'Spend', 'Purchases', 'Attributed value', 'ROAS', 'CPA', 'CTR', 'CPC', 'CPM', 'Conv.', 'Freq.', 'AOV', ''].map((h) => <th key={h} className="p-2">{h}</th>)}</tr></thead>
           <tbody>

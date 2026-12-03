@@ -17,6 +17,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field, Input, Notice } from '@/components/ui/input';
 import { useProject } from '@/components/project-context';
+import { Megaphone } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
 
 type V = z.infer<typeof campaignSchema>;
 interface Props { userId: string; currency: string; products: ProductWithCosts[]; campaigns: Campaign[]; adSets: AdSet[]; ads: Ad[]; metrics: MetricRow[]; error: string | null }
@@ -52,7 +54,8 @@ export function CampaignsClient({ userId, currency, products, campaigns, adSets,
       {editing && <CampaignForm key={editing === 'new' ? 'new' : editing.id} userId={userId} products={products} campaign={editing === 'new' ? null : editing}
         onDone={() => { setEditing(null); router.refresh(); }} onCancel={() => setEditing(null)} />}
       <Card className="overflow-x-auto p-0">
-        <table className="w-full min-w-[820px] text-sm">
+        {campaigns.length === 0 && !editing && (<EmptyState icon={<Megaphone size={22} />} title="No campaigns yet" action={<Button onClick={() => setEditing('new')}><Plus size={16} />New campaign</Button>}>A campaign groups the ads you run for one product. Create one, or connect Meta Ads under Integrations to bring your campaigns in automatically.</EmptyState>)}
+        <table hidden={campaigns.length === 0 && !editing} className="w-full min-w-[820px] text-sm">
           <thead className="border-b border-champagne text-left text-xs uppercase text-brown"><tr>
             <th className="p-3">Campaign</th><th className="p-3">Structure</th><th className="p-3">Spend</th><th className="p-3">Purchases</th><th className="p-3">Attributed ROAS</th><th className="p-3">Status</th><th className="p-3" /></tr></thead>
           <tbody>
@@ -134,7 +137,7 @@ function CampaignForm({ userId, products, campaign, onDone, onCancel }: { userId
           </div>
           <p className="mt-1 text-xs text-charcoal/60">Your own testing thresholds, not industry rules. Tune them to your volume.</p>
         </div>
-        <div className="flex gap-2"><Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Saving…' : 'Save campaign'}</Button><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button></div>
+        <div className="flex gap-2"><Button type="submit" loading={isSubmitting}>{isSubmitting ? 'Saving…' : 'Save campaign'}</Button><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button></div>
       </form>
     </Card>
   );
