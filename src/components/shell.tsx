@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Calculator, FileBarChart, FlaskConical, FolderKanban, Gauge, LayoutDashboard, LogOut, Megaphone, Menu, Moon, Package, Plug, Receipt, Scale, Settings, Sparkles, Sun, Target, UserRound, X } from 'lucide-react';
+import { Calculator, FileBarChart, FlaskConical, FolderKanban, Gauge, LayoutDashboard, LogOut, Megaphone, Menu, Moon, Package, Plug, Receipt, Scale, Settings, Sparkles, Sun, Target, UserRound, Users, X } from 'lucide-react';
 import { BRAND } from '@/lib/brand';
 import { initials } from '@/lib/project';
 import { cn } from '@/lib/utils';
@@ -14,6 +14,7 @@ type Icon = React.ComponentType<{ size?: number; className?: string }>;
 const GROUPS: { label: string; items: { slug: string; title: string; icon: Icon }[] }[] = [
   { label: 'Overview', items: [{ slug: 'dashboard', title: 'Dashboard', icon: LayoutDashboard }, { slug: 'ai-advisor', title: 'AI Advisor', icon: Sparkles }] },
   { label: 'Plan', items: [{ slug: 'products', title: 'Products', icon: Package }, { slug: 'unit-economics', title: 'Unit Economics', icon: Calculator }, { slug: 'breakeven-roas', title: 'Breakeven ROAS', icon: Scale }, { slug: 'budget-calculator', title: 'Budget Calculator', icon: Gauge }, { slug: 'ab-testing-planner', title: 'AB Testing Planner', icon: FlaskConical }] },
+  { label: 'Customers', items: [{ slug: 'customers', title: 'Customers', icon: Users }] },
   { label: 'Advertising', items: [{ slug: 'campaigns', title: 'Campaigns', icon: Megaphone }, { slug: 'ad-performance', title: 'Ad Performance', icon: Target }] },
   { label: 'Sales & reports', items: [{ slug: 'orders-returns', title: 'Orders & Returns', icon: Receipt }, { slug: 'profitability-reports', title: 'Profitability Reports', icon: FileBarChart }] },
   { label: 'Setup', items: [{ slug: 'integrations', title: 'Integrations', icon: Plug }, { slug: 'settings', title: 'Project Settings', icon: Settings }] },

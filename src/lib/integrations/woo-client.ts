@@ -16,7 +16,7 @@ type Params = Record<string, string | number | boolean | undefined>;
 
 const PRODUCT_FIELDS = 'id,name,sku,price,regular_price,sale_price,status,type,categories,images,variations,date_modified_gmt';
 const VARIATION_FIELDS = 'id,sku,price,regular_price,status,attributes,image,date_modified_gmt';
-export const ORDER_FIELDS = 'id,number,status,currency,date_created_gmt,date_modified_gmt,date_paid_gmt,total,discount_total,shipping_total,payment_method,customer_id,line_items,fee_lines,refunds';
+export const ORDER_FIELDS = 'id,number,status,currency,date_created_gmt,date_modified_gmt,date_paid_gmt,total,discount_total,shipping_total,payment_method,customer_id,billing,shipping,line_items,fee_lines,refunds';
 
 export function createWooClient(o: WooClientOptions) {
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));

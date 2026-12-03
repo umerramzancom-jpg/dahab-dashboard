@@ -20,6 +20,7 @@ export interface SyncState {
 export interface SyncStats {
   pages: number; products: { inserted: number; updated: number; deactivated: number }; variations: number;
   orders: { inserted: number; updated: number; failed: number; skipped_status: number; skipped_no_items: number; skipped_invalid: number; skipped_currency: number };
+  customers?: { linked: number; created: number; ambiguous: number; skipped: number; error?: string };
   failures: { external_id: string; error: string }[]; unmapped: string[];
 }
 export interface SyncDeps { admin: SupabaseClient; getWoo: (i: IntegrationRow) => Promise<WooClient>; now: () => Date }
@@ -144,10 +145,19 @@ export async function runSync(deps: SyncDeps, integrationId: string, opts: SyncO
           batch.push(m.order);
         }
         await attachGlobalCosts(admin, integ.id, batch, globals);
+        const crmRows = batch.filter((o) => o.customer).map((o) => ({ order_external_id: o.external_id, ...o.customer }));
         for (let i = 0; i < batch.length; i += 50) {
           const r = await rpc<{ inserted: number; updated: number; failed: { external_id: string; error: string }[] }>('sync_upsert_orders', { p_integration_id: integ.id, p_orders: batch.slice(i, i + 50) });
           stats.orders.inserted += r.inserted; stats.orders.updated += r.updated; stats.orders.failed += r.failed.length;
           for (const f of r.failed) if (stats.failures.length < 10) stats.failures.push(f);
+        }
+        // Link orders to customers. The orders are already saved: a CRM problem is reported in the stats and never fails the import.
+        for (let i = 0; i < crmRows.length; i += 50) {
+          const c = stats.customers ?? (stats.customers = { linked: 0, created: 0, ambiguous: 0, skipped: 0 });
+          const { data, error } = await admin.rpc('crm_link_orders', { p_integration_id: integ.id, p_rows: crmRows.slice(i, i + 50) });
+          if (error) { c.error = /does not exist|schema cache|PGRST202/i.test(error.message) ? 'Run migration 0012 to enable customers' : error.message.slice(0, 120); break; }
+          const r = data as { linked: number; created: number; ambiguous: number; skipped: number };
+          c.linked += r.linked; c.created += r.created; c.ambiguous += r.ambiguous; c.skipped += r.skipped;
         }
         const last = res.totalPages !== null ? page >= res.totalPages : res.data.length < 100;
         if (last || res.data.length === 0) break;

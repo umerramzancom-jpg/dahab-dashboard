@@ -8,7 +8,7 @@ export const COST_TYPES: CostType[] = ['delivery', 'rto', 'return_shipping', 'co
 
 export interface OrderItem { product_id: string | null; product_name: string; quantity: number; unit_price: number; unit_cost: number }
 export interface Order {
-  id: string; order_ref: string; order_date: string; customer_ref: string | null; campaign_id: string | null;
+  id: string; order_ref: string; order_date: string; customer_ref: string | null; customer_id?: string | null; campaign_id: string | null;
   discount: number; shipping_charged: number; status: OrderStatus; payment_status: PaymentStatus; refund_amount: number;
   items: OrderItem[]; costs: Partial<Record<CostType, number>> & Record<string, number | undefined>;   // extra_* store costs are summed into 'other'
 }

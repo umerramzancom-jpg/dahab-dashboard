@@ -55,5 +55,11 @@ begin
   perform seed_sample_data(pid);
   assert (select count(*) from products where is_sample) = 3, 'sample data could not be reloaded';
 end $$;
+-- 0012: customers exist, existing orders are untouched and simply have no customer yet
+do $$ begin
+  assert to_regclass('public.customers') is not null and to_regclass('public.customer_identities') is not null, 'CRM tables missing';
+  assert (select count(*) from orders where customer_id is not null) = 0, 'existing orders must not be linked to customers by the migration';
+  assert (select count(*) from customers) = 0, 'migration must not invent customers';
+end $$;
 reset role;
 select 'UPGRADE TEST PASSED' as result;

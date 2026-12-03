@@ -34,7 +34,9 @@ export function mapVariation(parent: Obj, v: Obj): MappedProduct | null {
     status: str(v.status) === 'publish' && str(parent.status) === 'publish' ? 'active' : 'inactive', category: cleanName(str(arr(parent.categories)[0]?.name)) || null, image_url: httpUrl(img) };
 }
 
+import { customerFromOrder, type CustomerBlock } from '../crm/identity.ts';
 export interface MappedOrder {
+  customer?: CustomerBlock;   // who bought: used by the CRM to link the order to a customer (never affects order or profit figures)
   external_id: string; number: string; date: string; customer_ref: string; discount: number; shipping_charged: number; status: string; payment_status: string; refund_amount: number; payment_method: string;
   items: { external_id: string; product_external_id: string | null; name: string; quantity: number; unit_price: number }[];
   default_costs: { type: string; amount: number }[];
@@ -95,7 +97,7 @@ export function mapOrder(o: Obj, ctx: { timezone: string; config: WooConfig }): 
     order: {
       external_id: String(Math.trunc(id)), number: (str(o.number) || String(Math.trunc(id))).slice(0, 60), date: localISO(when, ctx.timezone),
       customer_ref: customerId > 0 ? `woo-customer-${Math.trunc(customerId)}` : 'guest', discount, shipping_charged: shipping, status: rule.status, payment_status: payment, refund_amount: refundTotal,
-      payment_method: method, items: lines, default_costs: defaultCostsFor(rule.status, method, ctx.config.default_costs),
+      customer: customerFromOrder(o), payment_method: method, items: lines, default_costs: defaultCostsFor(rule.status, method, ctx.config.default_costs),
     },
   };
 }

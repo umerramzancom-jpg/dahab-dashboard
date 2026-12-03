@@ -98,3 +98,6 @@ Unchanged from DAHAB (see `docs/TESTING.md` for worked examples): contribution b
 
 ## AI Advisor
 Per-project page (`/p/<id>/ai-advisor`) using GPT-5.6 Luna through Replicate. Set `REPLICATE_API_TOKEN` (server-only). See docs/DEPLOYMENT.md.
+
+## Customers (CRM)
+Phase 1 of the CRM: customer database built from WooCommerce orders, identity matching, customer profiles with revenue and profit, consent log, CSV import/export. Plan and phases: `docs/CRM_PLAN.md`. Setup: "Customers / CRM, Phase 1" in docs/DEPLOYMENT.md.

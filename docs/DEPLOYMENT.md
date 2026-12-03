@@ -167,3 +167,14 @@ Replicate needs billing credit on the account. How it behaves:
 - The model only receives a summary of figures Andaza already calculated (totals, products, campaigns, the app's own opportunities and a list of data gaps). It never receives customer names, phone numbers, addresses, order references or credentials, and it cannot change any data.
 - Each user is limited to 20 requests per hour (cost control). A request is cut off after about 52 seconds and the prediction is cancelled.
 - The model's input field names are read from Replicate at runtime (cached 1 hour), so reasoning/verbosity settings are only sent when the model supports them.
+
+## Customers / CRM, Phase 1 (migration 0012)
+
+1. Run `supabase/migrations/0012_customers.sql` in the Supabase SQL editor (after 0001-0011). It only adds tables, one nullable `orders.customer_id` column, policies and functions. Existing data is untouched.
+2. Deploy the code (Production redeploy).
+3. **Integrations → your WooCommerce store → Full re-sync.** Orders imported before this release have no buyer details, so one full re-read is needed. From then on every sync links orders to customers automatically.
+4. Open **Customers** in the project menu.
+
+How people are recognised (per store, never across stores): a WooCommerce account id first, then the billing email (case-insensitive), then the phone number. A phone match is ignored when that customer already has a *different* email, so a shared phone never merges two people. Nothing is ever merged by name. Imported customers start with marketing consent **Not asked**; only the owner can change it, every change is logged, and promotions are only ever allowed for **Subscribed**.
+
+Not in this release (planned in `docs/CRM_PLAN.md`): segments, the dashboard Customer Intelligence section, website tracking, email, WhatsApp, automations and attribution.
