@@ -26,7 +26,7 @@ export const BASIS_LABEL: Record<CostBasis, string> = {
 
 export interface CostEntry { basis: CostBasis; value: string }
 export type CostState = Partial<Record<CostKey, CostEntry>>;
-export interface CostRow { cost_key: string; basis: CostBasis; value: number }
+export interface CostRow { cost_key: string; basis: CostBasis; value: number; mode?: 'custom' | 'exclude' }
 
 export function rowsToState(rows: CostRow[], keys: readonly CostKey[]): CostState {
   const out: CostState = {};

@@ -38,6 +38,7 @@ export interface MappedOrder {
   external_id: string; number: string; date: string; customer_ref: string; discount: number; shipping_charged: number; status: string; payment_status: string; refund_amount: number; payment_method: string;
   items: { external_id: string; product_external_id: string | null; name: string; quantity: number; unit_price: number }[];
   default_costs: { type: string; amount: number }[];
+  global_costs?: { type: string; amount: number }[];   // filled in by the sync from the project's global store costs
 }
 export type SkipReason = 'skipped_status' | 'no_items' | 'invalid';
 export interface OrderMapResult { order: MappedOrder | null; skip?: SkipReason; unmappedStatus?: string }

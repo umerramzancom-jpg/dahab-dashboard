@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { DecryptError } from './crypto.ts';
 import { resolveWooConfig } from './config.ts';
 import { WooError, type WooClient } from './woo-client.ts';
+import { attachGlobalCosts, loadGlobals } from './global-costs-sync.ts';
 import { mapOrder, mapProduct, mapVariation, type MappedOrder, type MappedProduct } from './woo-map.ts';
 
 export interface IntegrationRow {
@@ -126,6 +127,7 @@ export async function runSync(deps: SyncDeps, integrationId: string, opts: SyncO
 
     // ---- phase 2: orders
     if (state.phase === 'orders') {
+      const globals = await loadGlobals(admin, integ.project_id);
       const resumePage = resuming && state.phase === 'orders' ? Math.max(1, state.orders_page ?? 1) : 1;
       let page = resumePage > 1 ? resumePage - 1 : 1;                                       // one page of overlap when resuming: pagination can shift while orders change
       const unmapped = new Set(state.unmapped ?? []);
@@ -141,6 +143,7 @@ export async function runSync(deps: SyncDeps, integrationId: string, opts: SyncO
           if (!m.order) { if (m.skip === 'skipped_status') stats.orders.skipped_status++; else if (m.skip === 'no_items') stats.orders.skipped_no_items++; else stats.orders.skipped_invalid++; continue; }
           batch.push(m.order);
         }
+        await attachGlobalCosts(admin, integ.id, batch, globals);
         for (let i = 0; i < batch.length; i += 50) {
           const r = await rpc<{ inserted: number; updated: number; failed: { external_id: string; error: string }[] }>('sync_upsert_orders', { p_integration_id: integ.id, p_orders: batch.slice(i, i + 50) });
           stats.orders.inserted += r.inserted; stats.orders.updated += r.updated; stats.orders.failed += r.failed.length;

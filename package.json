@@ -6,14 +6,15 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --experimental-strip-types tests/calc.test.ts && node --experimental-strip-types tests/costs.test.ts && node --experimental-strip-types tests/rollup.test.ts && node --experimental-strip-types tests/orders.test.ts && node --experimental-strip-types tests/import.test.ts && node --experimental-strip-types tests/dashboard.test.ts && node --experimental-strip-types tests/campaign-report.test.ts && node --experimental-strip-types tests/pdf.test.ts && node --experimental-strip-types tests/schemas.test.ts && node --experimental-strip-types tests/integrations-lib.test.ts && node scripts/check-secrets.mjs",
+    "test": "node --experimental-strip-types tests/calc.test.ts && node --experimental-strip-types tests/costs.test.ts && node --experimental-strip-types tests/rollup.test.ts && node --experimental-strip-types tests/orders.test.ts && node --experimental-strip-types tests/import.test.ts && node --experimental-strip-types tests/dashboard.test.ts && node --experimental-strip-types tests/campaign-report.test.ts && node --experimental-strip-types tests/pdf.test.ts && node --experimental-strip-types tests/schemas.test.ts && node --experimental-strip-types tests/integrations-lib.test.ts && node --experimental-strip-types tests/global-costs.test.ts && node --experimental-strip-types tests/planner.test.ts && node scripts/check-secrets.mjs",
     "typecheck": "tsc --noEmit",
     "check:secrets": "node scripts/check-secrets.mjs",
     "verify:supabase": "node --env-file=.env.local scripts/verify-supabase.mjs",
     "test:api": "sh tests/api/run.sh",
     "db:bundle": "node scripts/bundle-sql.mjs",
     "test:ssr": "sh tests/api/run.sh ssr-smoke.mjs",
-    "test:integrations": "sh tests/api/run.sh integrations.mjs"
+    "test:integrations": "sh tests/api/run.sh integrations.mjs",
+    "test:sql": "for t in pre-projects projects integrations global-costs; do su postgres -c \"psql -q -c 'drop database if exists t_sql' -c 'create database t_sql'\" && su postgres -c \"psql -d t_sql -v ON_ERROR_STOP=1 -f tests/$t.test.sql\" | grep -i 'passed' || exit 1; done"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.2",
