@@ -103,7 +103,7 @@ Work through `docs/TESTING.md` (manual section) on the live URL, including a pho
 
 ## Integrations setup (WooCommerce) — required for the Integrations page
 
-1. Run migrations **0007**, **0008** then **0009** in the Supabase SQL editor (or re-run `supabase/all-in-one.sql` on a fresh project). Without 0007 you get "Could not find the table public.projects".
+1. Run migrations **0007**, **0008**, **0009** then **0010** in the Supabase SQL editor (or re-run `supabase/all-in-one.sql` on a fresh project). Without 0007 you get "Could not find the table public.projects".
 2. Generate an encryption key: `openssl rand -base64 32`. Set these as **server-only** environment variables on Vercel (never prefix with `NEXT_PUBLIC_`):
    - `SUPABASE_SERVICE_ROLE_KEY` — needed in this release: imports and credential storage run on the server. Never commit it or expose it to the browser.
    - `INTEGRATION_ENCRYPTION_KEY` — the key above. To rotate, move the old value to `INTEGRATION_ENCRYPTION_KEY_PREVIOUS` and set a new one.
@@ -112,3 +112,13 @@ Work through `docs/TESTING.md` (manual section) on the live URL, including a pho
 4. A project's currency is locked once it has integrations, and syncing is blocked if the store currency differs (amounts are never converted).
 
 **"42501 permission denied for table projects"** — migration 0009 grants the server's `service_role` access to the app's tables (some Supabase projects don't do this automatically). Run `supabase/migrations/0009_service_role_grants.sql` once in the SQL editor, then retry. It is safe to run again.
+
+## Global store costs, targets and the budget planner (migration 0010)
+
+Run `supabase/migrations/0010_global_costs.sql` once (it is additive: no existing row is changed, and nothing applies until you switch a cost on).
+Until it is run, the app keeps working as before, Project settings shows a notice, and the dashboard planner treats global costs as off.
+
+- **Project settings → Global Store Cost Settings:** packaging, COD / payment collection, expected return provision, plus your own extra costs. Each can be a fixed amount, a percentage, or both. The fixed part is charged once per order (default) or per item.
+- **Unit Economics → "Store-wide costs for this product":** use the global default, give the product its own value, or exclude the cost. "Use global default" stores nothing on the product.
+- **History:** costs are written onto an imported order when it is first imported or when its status changes. Changing a global setting later does not rewrite orders already imported. A cost you edit by hand on an order always wins.
+- **Dashboard:** store-level profitability from actual orders, the Advertising Budget Planner (by product and by campaign) and rule-based Opportunities.
