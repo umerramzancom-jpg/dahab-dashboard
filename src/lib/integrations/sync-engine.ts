@@ -19,11 +19,14 @@ export interface SyncState {
 }
 export interface SyncStats {
   pages: number; products: { inserted: number; updated: number; deactivated: number }; variations: number;
-  orders: { inserted: number; updated: number; failed: number; skipped_status: number; skipped_no_items: number; skipped_invalid: number; skipped_currency: number };
+  orders: { inserted: number; updated: number; failed: number; skipped_status: number; skipped_no_items: number; skipped_invalid: number; skipped_currency: number; catchup?: number };
   customers?: { linked: number; created: number; ambiguous: number; skipped: number; error?: string };
   failures: { external_id: string; error: string }[]; unmapped: string[];
 }
-export interface SyncDeps { admin: SupabaseClient; getWoo: (i: IntegrationRow) => Promise<WooClient>; now: () => Date }
+/** Called with orders the webhook never delivered (first seen by a sync, placed in the last 48 hours), so they get the same order emails, WhatsApp and confirmation as a live order. */
+export type MissedOrdersHook = (projectId: string, orders: Record<string, unknown>[], currency: string) => Promise<void>;
+export interface SyncDeps { admin: SupabaseClient; getWoo: (i: IntegrationRow) => Promise<WooClient>; now: () => Date; onMissedOrders?: MissedOrdersHook }
+export const MISSED_WINDOW_MS = 48 * 3_600_000, MISSED_MAX_PER_RUN = 10;
 export interface SyncOptions { mode: 'incremental' | 'full'; trigger: 'connect' | 'manual' | 'full' | 'cron'; budgetMs: number; maxPages?: number }
 export interface SyncResult { status: 'success' | 'partial' | 'error' | 'locked'; done: boolean; stats: SyncStats; error?: string; needsAttention?: boolean; runId?: string }
 
@@ -131,18 +134,25 @@ export async function runSync(deps: SyncDeps, integrationId: string, opts: SyncO
       const globals = await loadGlobals(admin, integ.project_id);
       const resumePage = resuming && state.phase === 'orders' ? Math.max(1, state.orders_page ?? 1) : 1;
       let page = resumePage > 1 ? resumePage - 1 : 1;                                       // one page of overlap when resuming: pagination can shift while orders change
-      const unmapped = new Set(state.unmapped ?? []);
+      const unmapped = new Set(state.unmapped ?? []); let missedDone = 0;
       for (;;) {
         const res = await woo.listOrders({ page, modifiedAfter: state.orders_since ?? undefined, createdAfter: state.orders_created_after ?? undefined });
         stats.pages++; if (page >= resumePage) progressed++;
-        const batch: MappedOrder[] = [];
+        const batch: MappedOrder[] = [], rawOf = new Map<string, Record<string, unknown>>();
         for (const raw of res.data as Record<string, unknown>[]) {
           const cur = typeof raw?.currency === 'string' ? raw.currency.toUpperCase() : null;
           if (cur && cur !== project.currency) { stats.orders.skipped_currency++; continue; }
           const m = mapOrder(raw, { timezone: project.timezone, config });
           if (m.unmappedStatus) unmapped.add(m.unmappedStatus);
           if (!m.order) { if (m.skip === 'skipped_status') stats.orders.skipped_status++; else if (m.skip === 'no_items') stats.orders.skipped_no_items++; else stats.orders.skipped_invalid++; continue; }
-          batch.push(m.order);
+          batch.push(m.order); rawOf.set(m.order.external_id, raw);
+        }
+        // Which of these has the webhook not delivered? (not saved yet). Only used when a previous sync already ran, so connecting a store never messages anyone about old orders.
+        let fresh: string[] = [];
+        if (deps.onMissedOrders && integ.last_sync_at && batch.length) {
+          const { data: have } = await admin.from('orders').select('external_id').eq('project_id', integ.project_id).in('external_id', batch.map((o) => o.external_id));
+          const seen = new Set(((have ?? []) as { external_id: string }[]).map((r) => r.external_id));
+          fresh = batch.map((o) => o.external_id).filter((id) => !seen.has(id));
         }
         await attachGlobalCosts(admin, integ.id, batch, globals);
         const crmRows = batch.filter((o) => o.customer).map((o) => ({ order_external_id: o.external_id, ...o.customer }));
@@ -158,6 +168,10 @@ export async function runSync(deps: SyncDeps, integrationId: string, opts: SyncO
           if (error) { c.error = /does not exist|schema cache|PGRST202/i.test(error.message) ? 'Run migration 0012 to enable customers' : error.message.slice(0, 120); break; }
           const r = data as { linked: number; created: number; ambiguous: number; skipped: number };
           c.linked += r.linked; c.created += r.created; c.ambiguous += r.ambiguous; c.skipped += r.skipped;
+        }
+        if (deps.onMissedOrders && fresh.length && missedDone < MISSED_MAX_PER_RUN) {
+          const recent = fresh.map((id) => rawOf.get(id)!).filter((o) => { const t = Date.parse(String(o.date_created_gmt ?? '') + 'Z'); return Number.isFinite(t) && deps.now().getTime() - t <= MISSED_WINDOW_MS; }).slice(0, MISSED_MAX_PER_RUN - missedDone);
+          if (recent.length) { missedDone += recent.length; stats.orders.catchup = (stats.orders.catchup ?? 0) + recent.length; try { await deps.onMissedOrders(integ.project_id, recent, project.currency as string); } catch (e) { console.error('[sync] missed-order hook failed:', (e as Error).message); } }
         }
         const last = res.totalPages !== null ? page >= res.totalPages : res.data.length < 100;
         if (last || res.data.length === 0) break;

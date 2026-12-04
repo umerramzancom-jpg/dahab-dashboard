@@ -9,10 +9,10 @@ import { planOrInternal, ServiceError, type ServiceCode } from './service-errors
 import { createMetaService, type MetaDeps } from './meta-service.ts';
 import { metaSettingsSchema, resolveMetaConfig } from './meta-config.ts';
 import type { MetaSyncResult } from './meta-sync.ts';
-import { runSync, type IntegrationRow, type SyncOptions, type SyncResult } from './sync-engine.ts';
+import { runSync, type MissedOrdersHook, type IntegrationRow, type SyncOptions, type SyncResult } from './sync-engine.ts';
 
 export { ServiceError, type ServiceCode } from './service-errors.ts';
-export interface ServiceDeps { admin: SupabaseClient; request: RequestFn; keys: KeyRing; now?: () => Date; sleep?: (ms: number) => Promise<void>; allowInsecure?: boolean; meta?: MetaDeps }   // allowInsecure: TESTS ONLY
+export interface ServiceDeps { admin: SupabaseClient; request: RequestFn; keys: KeyRing; now?: () => Date; sleep?: (ms: number) => Promise<void>; allowInsecure?: boolean; meta?: MetaDeps; onMissedOrders?: MissedOrdersHook }   // allowInsecure: TESTS ONLY
 
 const fromWoo = (e: unknown): never => {
   if (e instanceof WooError) {
@@ -178,7 +178,7 @@ export function createIntegrationService(deps: ServiceDeps) {
         const base = ((row.config ?? {}) as { store_base_url?: string }).store_base_url ?? `https://${row.external_account_id}`;
         return wooFor(parseStore(base).baseUrl, secrets.consumer_key, secrets.consumer_secret);
       };
-      return runSync({ admin, getWoo, now }, integ.id, { mode: i.mode ?? 'incremental', trigger: i.trigger ?? 'manual', budgetMs: i.budgetMs ?? 45_000, maxPages: i.maxPages });
+      return runSync({ admin, getWoo, now, onMissedOrders: deps.onMissedOrders }, integ.id, { mode: i.mode ?? 'incremental', trigger: i.trigger ?? 'manual', budgetMs: i.budgetMs ?? 45_000, maxPages: i.maxPages });
     },
     /** Server only: a client for a connected store, used to write an order status back to WooCommerce. */
     async wooClientFor(integrationId: string): Promise<WooClient> {

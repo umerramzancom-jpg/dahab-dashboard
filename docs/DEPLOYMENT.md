@@ -293,3 +293,7 @@ Limits: Andaza cannot see whether the coupon itself was used, only whether the p
 3. **Customer profile**: a Spin and win card lists the prizes a customer won, their code, expiry, reminder and whether they ordered after. It appears only when the customer has wins.
 4. Also run `supabase/migrations/0022_spin_record_always.sql`: prizes won while reminders are off are now listed as "Not sent" instead of being dropped.
 5. **AI tools** (Spin and win, AI tools): "Review my wheel" explains the wheel's figures (computed in code, not by the AI) and "Write my reminder template" drafts a Marketing template that follows WhatsApp rules. Both need `REPLICATE_API_TOKEN` (the same as the AI Advisor) and share its 20 requests per hour limit.
+
+## Orders the webhook missed
+
+If WooCommerce fails to deliver an order webhook (for example it was switched off after repeated errors), the next sync still imports the order. When a sync finds an order that is new to Andaza and was placed in the last 48 hours, it now runs the same steps as a live order: order emails, WhatsApp messages, automations, Spin and win bookkeeping and the cash-on-delivery confirmation question. Every message carries a key per order, so nothing is sent twice. The very first sync after connecting a store never does this, and at most 10 orders are processed per sync. Keep the scheduled sync on (the cron secret set) and use a short "Sync every" interval as the safety net. This needs `APP_URL` set on the server.
