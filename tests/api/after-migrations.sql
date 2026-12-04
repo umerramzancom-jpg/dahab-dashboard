@@ -42,3 +42,8 @@ do $$ begin if to_regclass('public.order_confirmations') is not null then
   revoke all on confirmation_settings, order_confirmations from anon, authenticated;
   grant select on confirmation_settings, order_confirmations to authenticated;
 end if; end $$;
+do $$ begin if to_regclass('public.spin_wins') is not null then
+  revoke all on spin_settings, spin_wins from anon, authenticated;
+  grant select (project_id, user_id, enabled, secret_set, delay_minutes, max_age_hours, template_id, params, gift_template_id, gift_params, consent_attested, created_at, updated_at) on spin_settings to authenticated;
+  grant select on spin_wins to authenticated;
+end if; end $$;

@@ -270,3 +270,18 @@ Every new store order that is still open and not paid online gets one WhatsApp m
 5. Open Order confirmation, choose the template, fill its variables (`{{customer_name}}`, `{{order_id}}`, `{{order_total}}`), pick which button confirms and which declines, and set the statuses. Pakistani cash on delivery orders usually arrive as `processing`; if you would rather they wait as `on-hold`, set the WooCommerce COD gateway to create on-hold orders and ask on `on-hold`, with "Confirmed order becomes" set to `processing`.
 
 What it does not do: WhatsApp does not tell us in advance whether a number has WhatsApp. The first send tells us, and a number without WhatsApp shows as "Not delivered" so you can phone the customer. Typed replies are never read as an answer. A tap on an order that has already shipped or been cancelled changes nothing. Orders older than 48 hours (for example from a sync) are not asked.
+
+## Spin and win reminders, Phase 9 (migration 0020)
+
+Visitors who win on the Dahab Spin & Win wheel and do not order get one WhatsApp reminder with their prize (the promo code, or the free-gift offer) after a delay you choose.
+
+1. Run `supabase/migrations/0020_spin_wheel.sql` in the Supabase SQL editor (after 0012-0019), then run `notify pgrst, 'reload schema';`. Redeploy to Production. Keep the 5-minute cron pinger on `/api/cron/email`; it sends the reminders.
+2. In WordPress, replace the plugin with `dahab-spin-win` 1.4.0 (deactivate, delete, upload the new zip, activate; your prizes and settings are kept).
+3. In Andaza open **Spin and win**, press **Create the secret**, and copy the secret (shown once) and the address.
+4. In WordPress open DAHAB, Settings, **Andaza**. Paste the address and the secret, tick the box, save, then press **Send a test message**. It should say Andaza accepted it.
+5. In WhatsApp Manager create a **Marketing** template, for example `Aslamualukum {{1}}, aap ka {{2}} abhi tak intezar kar raha hai. Code {{3}} {{4}} tak istemal karein.` Submit it, then press Sync templates in Andaza. For "buy 2 get 1 free" prizes you can make a second template that does not mention a code.
+6. Back on the Spin and win page choose the template, fill the variables (`{{customer_name}}`, `{{prize}}`, `{{coupon_code}}`, `{{expires}}`, `{{shop_url}}`, `{{store_name}}`), set the delay (120 minutes = 2 hours), tick the consent box only if your popup really says visitors will get WhatsApp messages about their offer, switch it on, and save.
+
+How it behaves: the plugin sends each win to Andaza as a signed message (HMAC-SHA256, valid for 10 minutes, retried by the plugin if Andaza is down). The winner becomes a customer of the store, matched by phone number, so a later order is linked to the same person. When the delay is over Andaza checks again: if they have ordered, or the prize has expired, or they opted out, nothing is sent. Otherwise one reminder is queued through the normal WhatsApp queue. A reminder is a promotion, so it is sent only to numbers with WhatsApp marketing consent (given by the popup, if you ticked the consent box) and never to someone who has opted out.
+
+Limits: Andaza cannot see whether the coupon itself was used, only whether the person placed any order after winning. WhatsApp reminders cost the Marketing rate per message. The plugin keeps its own secret in the WordPress options table.

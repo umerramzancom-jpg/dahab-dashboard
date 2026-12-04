@@ -57,3 +57,6 @@ Written before any CRM code, from reading the real codebase (migrations 0001-001
 
 ## Phase 8, order confirmation (cash on delivery)
 WhatsApp quick-reply confirmation with optional WooCommerce write-back. See docs/DEPLOYMENT.md, "Order confirmation for cash on delivery". Data: `confirmation_settings`, `order_confirmations` (migration 0019).
+
+## Phase 9, spin and win reminders
+Signed webhook from the wheel plugin, reminder after a delay unless the winner has ordered. Data: `spin_settings`, `spin_wins` (migration 0020). See docs/DEPLOYMENT.md.

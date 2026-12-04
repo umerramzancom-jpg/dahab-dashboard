@@ -6,6 +6,7 @@ import { runWhatsappCron } from '@/lib/server/whatsapp';
 import { runConfirmationCron } from '@/lib/server/confirmation';
 import { runAttributionCron } from '@/lib/server/attribution';
 import { runAutomationCron } from '@/lib/server/automation';
+import { runSpinReminders } from '@/lib/server/spin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,8 +22,9 @@ export async function GET(req: Request) {
   const start = Date.now();
   const automations = await runAutomationCron(start + 18_000).catch((e) => { console.error('[cron] automations failed:', (e as Error).message); return { error: true }; });
   const email = await runEmailCron(start + 34_000).catch((e) => { console.error('[cron] email failed:', (e as Error).message); return { error: true }; });
+  const spin = await runSpinReminders(start + 44_000).catch((e) => { console.error('[cron] spin failed:', (e as Error).message); return { error: true }; });
   const whatsapp = await runWhatsappCron(start + 52_000).catch((e) => { console.error('[cron] whatsapp failed:', (e as Error).message); return { error: true }; });
   const attribution = await runAttributionCron(start + 57_000).catch((e) => { console.error('[cron] attribution failed:', (e as Error).message); return { error: true }; });
   const confirmation = await runConfirmationCron(start + 58_000).catch((e) => { console.error('[cron] confirmation failed:', (e as Error).message); return { error: true }; });
-  return NextResponse.json({ automations, email, whatsapp, attribution, confirmation });
+  return NextResponse.json({ automations, email, spin, whatsapp, attribution, confirmation });
 }
