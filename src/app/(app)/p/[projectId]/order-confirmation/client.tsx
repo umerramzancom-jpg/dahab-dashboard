@@ -26,7 +26,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 const SYNC: Record<string, string> = { none: '', pending: 'Updating the store…', done: 'Store updated', failed: 'Store not updated' };
 const when = (s: string | null) => (s ? new Date(s).toLocaleString() : '–');
 
-export function ConfirmationClient({ projectId, settings, templates, rows, needsMigration, error, waReady, optin, counts }: { projectId: string; settings: ConfSettings; templates: ConfTemplate[]; rows: ConfRow[]; needsMigration: boolean; error: string | null; waReady: boolean; optin: boolean; counts: Record<string, number> }) {
+export function ConfirmationClient({ projectId, settings, templates, rows, needsMigration, detail, error, waReady, optin, counts }: { projectId: string; settings: ConfSettings; templates: ConfTemplate[]; rows: ConfRow[]; needsMigration: boolean; detail: string | null; error: string | null; waReady: boolean; optin: boolean; counts: Record<string, number> }) {
   const router = useRouter(), toast = useToast(), { href } = useProject();
   const [err, setErr] = useState<string | null>(null);
   const [f, setF] = useState<ConfSettings>({ ...settings });
@@ -44,7 +44,7 @@ export function ConfirmationClient({ projectId, settings, templates, rows, needs
       <div><h1 className="font-serif text-3xl text-brown">Order confirmation</h1>
         <p className="mt-1 max-w-2xl text-sm text-charcoal/70">For cash on delivery orders: Andaza asks the customer on WhatsApp to confirm, and the order follows their tap. Numbers that are not on WhatsApp and customers who do not reply are listed here so you can phone them.</p></div>
       {(err || error) && <Notice kind="error">{err ?? error}</Notice>}
-      {needsMigration && <Notice kind="error">Run migration <strong>0019_order_confirmation.sql</strong> in the Supabase SQL editor (after 0012 to 0018), then reload this page.</Notice>}
+      {needsMigration && <Notice kind="error">Run migration <strong>0019_order_confirmation.sql</strong> in the Supabase SQL editor (after 0012 to 0018), then reload this page. If you already ran it, run <code>notify pgrst, 'reload schema';</code> and reload.{detail && <span className="mt-1 block text-xs">Database said: {detail}</span>}</Notice>}
       {!needsMigration && !waReady && <Notice kind="error">WhatsApp is not connected. <Link className="underline" href={href('/whatsapp/settings')}>Open WhatsApp settings</Link>.</Notice>}
       {!needsMigration && waReady && !optin && <Notice kind="error">Confirm in <Link className="underline" href={href('/whatsapp/settings')}>WhatsApp settings</Link> that customers agreed to receive order updates on WhatsApp. Without it Andaza will not send order messages.</Notice>}
 

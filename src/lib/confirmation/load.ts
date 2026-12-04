@@ -14,7 +14,7 @@ export async function loadConfirmation(projectId: string) {
     supabase.from('order_confirmations').select('id,order_id,customer_id,phone,status,detail,asked_at,answered_at,answer_source,attempts,wc_status,wc_sync,wc_error').eq('project_id', projectId).order('asked_at', { ascending: false }).limit(200),
     supabase.from('whatsapp_connections').select('status,tx_optin_confirmed').eq('project_id', projectId).maybeSingle()]);
   const err = s.error ?? t.error ?? c.error;
-  if (err) return { needsMigration: missing(err.message), error: missing(err.message) ? null : err.message, settings: DEFAULT_SETTINGS, templates: [] as ConfTemplate[], rows: [] as ConfRow[], waReady: false, optin: false, counts: {} as Record<string, number> };
+  if (err) return { needsMigration: missing(err.message), detail: missing(err.message) ? err.message : null, error: missing(err.message) ? null : err.message, settings: DEFAULT_SETTINGS, templates: [] as ConfTemplate[], rows: [] as ConfRow[], waReady: false, optin: false, counts: {} as Record<string, number> };
   const rows0 = (c.data ?? []) as { id: string; order_id: string; customer_id: string | null; phone: string; status: string; detail: string | null; asked_at: string; answered_at: string | null; answer_source: string | null; attempts: number; wc_status: string | null; wc_sync: string; wc_error: string | null }[];
   const [os, cs] = await Promise.all([
     rows0.length ? supabase.from('orders').select('id,order_ref,status').in('id', rows0.map((r) => r.order_id)) : Promise.resolve({ data: [] }),
@@ -23,5 +23,5 @@ export async function loadConfirmation(projectId: string) {
   const rows: ConfRow[] = rows0.map((r) => ({ id: r.id, order_ref: ord.get(r.order_id)?.order_ref ?? '', order_status: ord.get(r.order_id)?.status ?? '', customer_name: r.customer_id ? cus.get(r.customer_id) ?? null : null, phone: r.phone, status: r.status, detail: r.detail, asked_at: r.asked_at, answered_at: r.answered_at, answer_source: r.answer_source, attempts: r.attempts, wc_status: r.wc_status, wc_sync: r.wc_sync, wc_error: r.wc_error }));
   const counts: Record<string, number> = {}; for (const r of rows) counts[r.status] = (counts[r.status] ?? 0) + 1;
   const w = wa.data as { status: string; tx_optin_confirmed: boolean } | null;
-  return { needsMigration: false, error: null, settings: ((s.data as ConfSettings | null) ?? DEFAULT_SETTINGS), templates: (t.data ?? []) as ConfTemplate[], rows, waReady: w?.status === 'connected', optin: !!w?.tx_optin_confirmed, counts };
+  return { needsMigration: false, detail: null as string | null, error: null, settings: ((s.data as ConfSettings | null) ?? DEFAULT_SETTINGS), templates: (t.data ?? []) as ConfTemplate[], rows, waReady: w?.status === 'connected', optin: !!w?.tx_optin_confirmed, counts };
 }
