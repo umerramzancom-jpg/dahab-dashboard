@@ -4,7 +4,7 @@ export interface ConfSettings { enabled: boolean; template_id: string | null; pa
 export const DEFAULT_SETTINGS: ConfSettings = { enabled: false, template_id: null, params: [], confirm_button: 0, decline_button: 1, ask_statuses: ['processing', 'on-hold', 'pending'], confirmed_wc_status: 'processing', declined_wc_status: 'cancelled', writeback: false, no_reply_hours: 24, thank_you: true };
 export interface ConfTemplate { id: string; name: string; language: string; body: string; param_count: number; buttons: { type: string; text: string }[] }
 export interface ConfRow { id: string; order_ref: string; order_status: string; customer_name: string | null; phone: string; status: string; detail: string | null; asked_at: string; answered_at: string | null; answer_source: string | null; attempts: number; wc_status: string | null; wc_sync: string; wc_error: string | null }
-const missing = (m?: string | null) => !!m && /confirmation_|order_confirmations|buttons|schema cache|does not exist|42P01|PGRST205|42703/i.test(m);
+const missing = (m?: string | null) => !!m && !/permission denied/i.test(m) && /confirmation_|order_confirmations|buttons|schema cache|does not exist|42P01|PGRST205|42703/i.test(m);
 
 export async function loadConfirmation(projectId: string) {
   const supabase = await createClient();

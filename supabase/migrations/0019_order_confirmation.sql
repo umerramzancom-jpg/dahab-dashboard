@@ -138,3 +138,7 @@ grant execute on function confirmation_start(uuid, uuid, uuid), confirmation_ans
 
 notify pgrst, 'reload schema';
 commit;
+
+-- Newer Supabase projects no longer hand new tables to the API roles automatically, so say it out loud.
+grant select on confirmation_settings, order_confirmations to authenticated;
+grant all on confirmation_settings, order_confirmations to service_role;

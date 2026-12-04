@@ -3,7 +3,7 @@ import { loadOrders } from '@/lib/load-orders';
 import { DEFAULT_SEGMENTS } from '@/lib/crm/segments';
 import { buildReport, type Filters, type MsgStat, type Report, type Source, type Touch } from './report';
 
-const missing = (m?: string | null) => !!m && /attribution_|campaign_message_stats|automation_|whatsapp_|email_campaigns|schema cache|does not exist|42P01|42883|PGRST20[25]/i.test(m);
+const missing = (m?: string | null) => !!m && !/permission denied/i.test(m) && /attribution_|campaign_message_stats|automation_|whatsapp_|email_campaigns|schema cache|does not exist|42P01|42883|PGRST20[25]/i.test(m);
 /** The UTC instant of 00:00 on a store-local date (handles the zone's offset on that day). */
 export function localMidnight(date: string, tz: string): number {
   const utc = Date.parse(date + 'T00:00:00Z');

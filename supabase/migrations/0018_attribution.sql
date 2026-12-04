@@ -79,3 +79,7 @@ grant execute on function campaign_message_stats(uuid, timestamptz, timestamptz)
 
 notify pgrst, 'reload schema';
 commit;
+
+-- Newer Supabase projects no longer hand new tables to the API roles automatically, so say it out loud.
+grant select on attribution_touchpoints to authenticated;
+grant all on attribution_touchpoints to service_role;

@@ -2843,6 +2843,10 @@ grant execute on function campaign_message_stats(uuid, timestamptz, timestamptz)
 notify pgrst, 'reload schema';
 commit;
 
+-- Newer Supabase projects no longer hand new tables to the API roles automatically, so say it out loud.
+grant select on attribution_touchpoints to authenticated;
+grant all on attribution_touchpoints to service_role;
+
 -- ============================================================
 -- 0019_order_confirmation.sql
 -- ============================================================
@@ -2986,3 +2990,7 @@ grant execute on function confirmation_start(uuid, uuid, uuid), confirmation_ans
 
 notify pgrst, 'reload schema';
 commit;
+
+-- Newer Supabase projects no longer hand new tables to the API roles automatically, so say it out loud.
+grant select on confirmation_settings, order_confirmations to authenticated;
+grant all on confirmation_settings, order_confirmations to service_role;
