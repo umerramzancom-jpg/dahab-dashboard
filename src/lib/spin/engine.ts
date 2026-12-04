@@ -85,14 +85,14 @@ export async function runSpinCron(d: SpinDeps, deadline: number): Promise<{ sent
 async function remindOne(d: SpinDeps, id: string): Promise<'sent' | 'closed' | 'failed' | 'none'> {
   const { data, error } = await d.admin.rpc('spin_prepare', { p_id: id });
   if (error) { console.error('[spin] prepare failed:', error.message); return 'none'; }
-  const p = data as { action: string; project_id: string; customer_id: string; template_id: string; params: string[]; customer_name: string | null; prize_name: string; coupon_code: string | null; expires_at: string | null; shop_url: string | null };
+  const p = data as { action: string; project_id: string; customer_id: string; template_id: string; params: string[]; customer_name: string | null; prize_name: string; coupon_code: string | null; expires_at: string | null; shop_url: string | null; reset_count?: number };
   if (p.action === 'converted' || p.action === 'expired') return 'closed';
   if (p.action === 'failed') return 'failed';
   if (p.action !== 'send') return 'none';
   const { data: proj } = await d.admin.from('projects').select('name,timezone').eq('id', p.project_id).maybeSingle();
   const pr = (proj as { name: string; timezone: string } | null) ?? { name: '', timezone: 'Asia/Karachi' };
   const vars = { customer_name: p.customer_name?.trim() || 'there', prize: p.prize_name, coupon_code: p.coupon_code ?? '', expires: fmtDate(p.expires_at, pr.timezone), shop_url: p.shop_url ?? '', store_name: pr.name };
-  const { data: q, error: qe } = await d.admin.rpc('wa_queue_automation', { p_project: p.project_id, p_customer: p.customer_id, p_template: p.template_id, p_kind: 'promotional', p_key: `spin:${id}`, p_vars: { ...vars, _params: p.params }, p_automation: null });
+  const { data: q, error: qe } = await d.admin.rpc('wa_queue_automation', { p_project: p.project_id, p_customer: p.customer_id, p_template: p.template_id, p_kind: 'promotional', p_key: p.reset_count ? `spin:${id}:${p.reset_count}` : `spin:${id}`, p_vars: { ...vars, _params: p.params }, p_automation: null });
   if (qe) { await d.admin.rpc('spin_mark', { p_id: id, p_status: 'failed', p_detail: 'The reminder could not be queued.' }); return 'failed'; }
   const r = q as { queued: boolean; skip_reason: string | null; duplicate: boolean };
   if (r.queued || r.duplicate) { await d.admin.rpc('spin_mark', { p_id: id, p_status: 'sent', p_detail: 'Reminder queued.' }); return 'sent'; }
@@ -164,4 +164,24 @@ export async function skipWin(d: SpinDeps, userId: string, v: { id: string }) {
   const w = await ownWin(d, userId, v.id); if (w.status !== 'waiting') throw bad('This win has already been handled.', 409);
   await d.admin.rpc('spin_mark', { p_id: w.id, p_status: 'skipped', p_detail: 'Skipped by you.' });
   return { skipped: true };
+}
+
+/** "Reset": put a win back to waiting so its reminder is sent again. The owner may correct the code or the expiry (for example after making a new coupon in the store). Limits live in the database. */
+export async function resetWin(d: SpinDeps, userId: string, v: { id: string; coupon_code?: unknown; expires_at?: unknown; set_expires?: unknown; send_now?: unknown }) {
+  const w = await ownWin(d, userId, v.id);
+  if (w.status === 'converted' || w.status === 'recovered') throw bad('This person already ordered, so there is nothing to remind them about.', 409);
+  const code = typeof v.coupon_code === 'string' ? v.coupon_code.trim().slice(0, 64) : '';
+  if (code && !/^[A-Za-z0-9 _.\-]{2,64}$/.test(code)) throw bad('A code can use letters, numbers, spaces, dots, dashes and underscores.');
+  const setExp = v.set_expires === true; let exp: string | null = null;
+  if (setExp && v.expires_at) { const t = Date.parse(String(v.expires_at)); if (!Number.isFinite(t)) throw bad('That expiry date is not valid.'); if (t <= nowOf(d).getTime()) throw bad('The expiry must be in the future.'); exp = new Date(t).toISOString(); }
+  const { data, error } = await d.admin.rpc('spin_reset', { p_id: w.id, p_user: userId, p_coupon: code || null, p_expires: exp, p_set_expires: setExp, p_delay_minutes: w.status === 'waiting' && v.send_now === false ? null : 0 });
+  if (error) throw /spin_reset|schema cache|does not exist|42883|PGRST202/i.test(error.message ?? '') ? bad('Run migration 0021_spin_reset.sql in the Supabase SQL editor, run notify pgrst, \'reload schema\';, then try again.', 409) : new ServiceError('internal', 'Could not reset this win', 500);
+  const r = data as { ok: boolean; reason?: string };
+  if (!r.ok) throw bad(r.reason === 'limit' ? 'This win has already been reset 3 times. Contact the customer directly.' : r.reason === 'ordered' ? 'This person already ordered.' : 'Not found.', r.reason === 'not_found' ? 404 : 409);
+  if (v.send_now === false) return { reset: true, status: 'waiting' as string, detail: 'Reset. The reminder goes out at the next check.' as string | null };
+  await d.admin.from('spin_wins').update({ remind_at: nowOf(d).toISOString() }).eq('id', w.id).eq('status', 'waiting');
+  const out = await remindOne(d, w.id);
+  if (out === 'sent') await waProcess(d.wa, w.project_id, { kind: 'promotional', limit: 5, deadline: Date.now() + 10_000 });
+  const { data: row } = await d.admin.from('spin_wins').select('status,detail').eq('id', w.id).maybeSingle();
+  return { reset: true, ...(row as { status: string; detail: string | null }) };
 }

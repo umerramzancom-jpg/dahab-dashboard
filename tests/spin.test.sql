@@ -1,4 +1,4 @@
--- Spin and win (schema 0001-0020): winners become customers, one win per plugin spin, reminders only when allowed and when nobody ordered, tenant isolation.  psql -f test
+-- Spin and win (schema 0001-0021): winners become customers, one win per plugin spin, reminders only when allowed and when nobody ordered, tenant isolation.  psql -f test
 \set ON_ERROR_STOP on
 \i tests/api/stub-auth.sql
 \i supabase/migrations/0001_schema.sql
@@ -22,6 +22,7 @@
 \i supabase/migrations/0019_order_confirmation.sql
 \i tests/api/after-migrations.sql
 \i supabase/migrations/0020_spin_wheel.sql
+\i supabase/migrations/0021_spin_reset.sql
 \i tests/api/after-migrations.sql
 
 insert into auth.users (id, email, raw_user_meta_data) values
@@ -134,6 +135,41 @@ do $$ declare r jsonb; w uuid; begin
   assert not exists (select 1 from spin_wins where external_id = '13'), 'switched off again: nothing recorded';
 end $$;
 
+-- ============ 6b. reset a win: back to waiting, optionally with a corrected code; only the owner; never after an order; at most 3 times
+do $$ declare w uuid; r jsonb; i int; begin
+  update spin_settings set enabled = true, consent_attested = true, template_id = (select id from whatsapp_templates where project_id = '11111111-0000-0000-0000-00000000000a' order by id limit 1), params = '{}' where project_id = '11111111-0000-0000-0000-00000000000a';
+  perform spin_record('11111111-0000-0000-0000-00000000000a', '20', '+923009000020', '10% OFF', 'discount', 10, 'OLDCODE', now() + interval '3 days', null, now());
+  select id into w from spin_wins where external_id = '20';
+  update spin_wins set remind_at = now() - interval '1 minute' where id = w; perform spin_prepare(w); perform spin_mark(w, 'sent', 'ok');
+  assert (select status from spin_wins where id = w) = 'sent';
+  assert spin_reset(w, 'bbbbbbbb-0000-0000-0000-00000000000b', null, null, false, 0)->>'reason' = 'not_found', 'only the owner can reset';
+  r := spin_reset(w, 'aaaaaaaa-0000-0000-0000-00000000000a', ' NEWCODE ', null, false, 0);
+  assert (r->>'ok')::boolean and (r->>'reset_count')::int = 1, 'reset works on a reminded win';
+  assert (select status from spin_wins where id = w) = 'waiting' and (select reminded_at from spin_wins where id = w) is null and (select coupon_code from spin_wins where id = w) = 'NEWCODE', 'back to waiting with the new code';
+  assert (select expires_at from spin_wins where id = w) is not null, 'the expiry is kept when not changed';
+  r := spin_prepare(w); assert r->>'action' = 'send' and r->>'coupon_code' = 'NEWCODE' and (r->>'reset_count')::int = 1, 'the next reminder uses the new code and its own reset number';
+  perform spin_mark(w, 'sent', 'ok');
+  r := spin_reset(w, 'aaaaaaaa-0000-0000-0000-00000000000a', null, null, true, 30);
+  assert (select expires_at from spin_wins where id = w) is null and (select remind_at from spin_wins where id = w) > now() + interval '25 minutes', 'the expiry can be removed and the reminder delayed';
+  perform spin_mark(w, 'failed', 'x'); r := spin_reset(w, 'aaaaaaaa-0000-0000-0000-00000000000a', null, null, false, 0); assert (r->>'ok')::boolean and (r->>'reset_count')::int = 3;
+  perform spin_mark(w, 'sent', 'x'); r := spin_reset(w, 'aaaaaaaa-0000-0000-0000-00000000000a', null, null, false, 0); assert r->>'reason' = 'limit', 'a fourth reset is refused';
+  select id into w from spin_wins where external_id = '4';
+  assert spin_reset(w, 'aaaaaaaa-0000-0000-0000-00000000000a', null, null, false, 0)->>'reason' = 'ordered', 'a win that led to an order is final';
+  -- editing a win that is still waiting changes the code but not its reminder time
+  perform spin_record('11111111-0000-0000-0000-00000000000a', '22', '+923009000022', '10% OFF', 'discount', 10, 'KEEP', now() + interval '3 days', null, now());
+  select id into w from spin_wins where external_id = '22';
+  r := spin_reset(w, 'aaaaaaaa-0000-0000-0000-00000000000a', 'EDITED', null, false, null);
+  assert (select coupon_code from spin_wins where id = w) = 'EDITED' and (select remind_at from spin_wins where id = w) > now() + interval '60 minutes' and (select reset_count from spin_wins where id = w) = 0, 'editing keeps the schedule and is not counted as a reset';
+  -- a win older than "never remind after" expires; after a reset it is reminded
+  perform spin_record('11111111-0000-0000-0000-00000000000a', '21', '+923009000021', '10% OFF', 'discount', 10, 'OLD2', now() + interval '3 days', null, now() - interval '5 days');
+  select id into w from spin_wins where external_id = '21';
+  update spin_wins set remind_at = now() - interval '1 minute' where id = w;
+  assert spin_prepare(w)->>'action' = 'expired', 'too old';
+  r := spin_reset(w, 'aaaaaaaa-0000-0000-0000-00000000000a', null, null, false, 0); assert (r->>'ok')::boolean;
+  assert spin_prepare(w)->>'action' = 'send', 'a reset win is not instantly expired again';
+  update spin_settings set enabled = false, template_id = null where project_id = '11111111-0000-0000-0000-00000000000a';
+end $$;
+
 -- ============ 7. tenant isolation and the secret
 insert into spin_settings (project_id, user_id, enabled, secret_enc, secret_set) values ('22222222-0000-0000-0000-00000000000b', 'bbbbbbbb-0000-0000-0000-00000000000b', true, 'ENCRYPTED-B', true);
 update spin_settings set secret_enc = 'ENCRYPTED-A', secret_set = true where project_id = '11111111-0000-0000-0000-00000000000a';
@@ -141,6 +177,7 @@ set role authenticated; set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000
 do $$ declare blocked boolean; begin
   assert (select count(*) from spin_settings) = 1 and (select count(*) from spin_wins where project_id = '22222222-0000-0000-0000-00000000000b') = 0, 'an owner sees only their own';
   assert (select count(*) from spin_wins) > 0, 'and can read their wins';
+  blocked := false; begin perform spin_reset((select id from spin_wins limit 1), auth.uid(), null, null, false, 0); exception when others then blocked := true; end; assert blocked, 'reset is not callable from the browser';
   assert (select secret_set from spin_settings) , 'the owner can see that a secret exists';
   blocked := false; begin perform secret_enc from spin_settings; exception when others then blocked := true; end; assert blocked, 'but never the encrypted secret itself';
   blocked := false; begin insert into spin_wins (user_id, project_id, external_id, phone, prize_name, remind_at) values (auth.uid(), '11111111-0000-0000-0000-00000000000a', 'x', '+923001112222', 'x', now()); exception when others then blocked := true; end; assert blocked, 'wins cannot be forged from the browser';

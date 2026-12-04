@@ -17,16 +17,18 @@ import { useProject } from '@/components/project-context';
 import { useToast } from '@/components/toast';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import type { CustomerWin } from '@/lib/spin/load';
 import { Input, Notice } from '@/components/ui/input';
 
-interface Props { customer: CustomerRecord; orders: Order[]; metrics: CustomerMetrics; consentLog: { channel: string; status: string; source: string | null; created_at: string }[]; journey: JourneyEvent[]; currency: string; projectId: string; waHistory: { messages: WaMessage[]; windowOpen: boolean }; waConnected: boolean }
+interface Props { customer: CustomerRecord; orders: Order[]; metrics: CustomerMetrics; consentLog: { channel: string; status: string; source: string | null; created_at: string }[]; journey: JourneyEvent[]; currency: string; projectId: string; waHistory: { messages: WaMessage[]; windowOpen: boolean }; waConnected: boolean; spin: CustomerWin[] }
 const SOURCES = ['Customer asked me directly', 'Opted in at checkout', 'Signed up on my website', 'Imported from my own consented list'];
 const label = (c: Consent) => (c === 'subscribed' ? 'Subscribed' : c === 'unsubscribed' ? 'Unsubscribed' : 'Not asked');
 const addrLine = (a: Record<string, string>) => [a.address_1, a.address_2, a.city, a.state, a.postcode, a.country].filter(Boolean).join(', ');
+const SPIN_STATUS: Record<string, string> = { waiting: 'Reminder waiting', sent: 'Reminded, no order yet', recovered: 'Ordered after the reminder', converted: 'Ordered on their own', expired: 'Expired', skipped: 'Not messaged', failed: 'Reminder failed' };
 const fdate = (s: string) => new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const fdt = (s: string) => (s.length > 10 ? new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : fdate(s));
 
-export function ProfileClient({ customer: c, orders, metrics: m, consentLog, journey, currency, projectId, waHistory, waConnected }: Props) {
+export function ProfileClient({ customer: c, orders, metrics: m, consentLog, journey, currency, projectId, waHistory, waConnected, spin }: Props) {
   const router = useRouter();
   const { href } = useProject();
   const toast = useToast();
@@ -80,6 +82,19 @@ export function ProfileClient({ customer: c, orders, metrics: m, consentLog, jou
           ['Orders', `${m.successfulOrders} / ${m.totalOrders}`, 'Successful / all'], ['Average order', m.aov === null ? '–' : fmt(m.aov, currency), 'Net revenue per successful order']].map(([t, v, h]) => (
           <Card key={t} className="space-y-1 p-4"><p className="text-xs text-charcoal/60">{t}</p><p className="font-serif text-2xl text-brown">{v}</p><p className="text-xs text-charcoal/60">{h}</p></Card>))}
       </div>
+
+      {spin.length > 0 && (
+        <Card className="space-y-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-medium">Spin and win</h2><Link href={href('/spin-wheel')} className="text-sm text-brown underline">Open Spin and win</Link></div>
+          <p className="text-sm text-charcoal/80">Won {spin.length} {spin.length === 1 ? 'prize' : 'prizes'} on your wheel. {spin.some((w) => w.status === 'recovered' || w.status === 'converted') ? 'Has ordered since winning.' : 'No order since winning yet.'}</p>
+          <ul className="divide-y divide-champagne/60 text-sm">{spin.map((w) => (
+            <li key={w.id} className="flex flex-wrap items-start justify-between gap-2 py-2">
+              <div className="min-w-0"><div className="font-medium">{w.prize_name}{w.coupon_code && <span className="ml-2 rounded bg-champagne/50 px-1.5 py-0.5 font-mono text-xs font-normal">{w.coupon_code}</span>}</div>
+                <div className="text-xs text-charcoal/70">Won {fdt(w.won_at)}{w.expires_at ? ` · valid until ${fdate(w.expires_at)}` : ''}{w.reminded_at ? ` · reminded ${fdt(w.reminded_at)}` : ''}{w.reset_count ? ` · reset ${w.reset_count}×` : ''}</div>
+                {w.detail && <div className="text-xs text-charcoal/60">{w.detail}</div>}</div>
+              <span className="shrink-0 rounded-full bg-champagne px-2 py-0.5 text-xs">{SPIN_STATUS[w.status] ?? w.status}</span></li>))}</ul>
+          <p className="text-xs text-charcoal/60">&ldquo;Ordered&rdquo; means any store order after the win. Andaza cannot see whether the code itself was used at checkout.</p>
+        </Card>)}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="space-y-3"><h2 className="font-medium">Overview</h2>

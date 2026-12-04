@@ -21,3 +21,13 @@ export async function loadSpin(projectId: string) {
   return { needsMigration: false, detail: null as string | null, error: null as string | null, settings: (st.data as SpinSettings | null) ?? DEFAULT_SPIN, templates: (t.data ?? []) as SpinTemplate[], wins: (w.data ?? []) as SpinWin[],
     stats: ((stats.data as Record<string, number> | null) ?? {}), waReady: (wa.data as { status: string } | null)?.status === 'connected' };
 }
+
+export interface CustomerWin { id: string; prize_name: string; kind: string; coupon_code: string | null; expires_at: string | null; won_at: string; status: string; detail: string | null; reminded_at: string | null; converted_at: string | null; reset_count: number | null }
+/** The wheel prizes one customer has won. Quietly empty when the spin migrations have not been run, so the customer page never breaks. */
+export async function loadCustomerSpin(projectId: string, customerId: string): Promise<CustomerWin[]> {
+  const s = await createClient();
+  const r = await s.from('spin_wins').select('id,prize_name,kind,coupon_code,expires_at,won_at,status,detail,reminded_at,converted_at,reset_count').eq('project_id', projectId).eq('customer_id', customerId).order('won_at', { ascending: false }).limit(50);
+  if (!r.error) return (r.data ?? []) as CustomerWin[];
+  const r2 = await s.from('spin_wins').select('id,prize_name,kind,coupon_code,expires_at,won_at,status,detail,reminded_at,converted_at').eq('project_id', projectId).eq('customer_id', customerId).order('won_at', { ascending: false }).limit(50);   // before migration 0021
+  return r2.error ? [] : ((r2.data ?? []) as CustomerWin[]);
+}

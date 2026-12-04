@@ -285,3 +285,10 @@ Visitors who win on the Dahab Spin & Win wheel and do not order get one WhatsApp
 How it behaves: the plugin sends each win to Andaza as a signed message (HMAC-SHA256, valid for 10 minutes, retried by the plugin if Andaza is down). The winner becomes a customer of the store, matched by phone number, so a later order is linked to the same person. When the delay is over Andaza checks again: if they have ordered, or the prize has expired, or they opted out, nothing is sent. Otherwise one reminder is queued through the normal WhatsApp queue. A reminder is a promotion, so it is sent only to numbers with WhatsApp marketing consent (given by the popup, if you ticked the consent box) and never to someone who has opted out.
 
 Limits: Andaza cannot see whether the coupon itself was used, only whether the person placed any order after winning. WhatsApp reminders cost the Marketing rate per message. The plugin keeps its own secret in the WordPress options table.
+
+### Reset, customer profile and AI (migration 0021)
+
+1. Run `supabase/migrations/0021_spin_reset.sql` in the SQL editor, then `notify pgrst, 'reload schema';`. It only adds two columns and one function.
+2. **Reset**: on Spin and win, a win that was reminded, not sent, failed or expired has a Reset button. It puts the win back to waiting and sends the reminder again (optionally with a new code or expiry). A win that led to an order cannot be reset; each win can be reset 3 times. Andaza cannot create coupons in WooCommerce: if you made a new coupon there, type its code into the Reset box.
+3. **Customer profile**: a Spin and win card lists the prizes a customer won, their code, expiry, reminder and whether they ordered after. It appears only when the customer has wins.
+4. **AI tools** (Spin and win, AI tools): "Review my wheel" explains the wheel's figures (computed in code, not by the AI) and "Write my reminder template" drafts a Marketing template that follows WhatsApp rules. Both need `REPLICATE_API_TOKEN` (the same as the AI Advisor) and share its 20 requests per hour limit.

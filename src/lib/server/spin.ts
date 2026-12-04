@@ -1,11 +1,12 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
-import { createSecret, handleSpinWebhook, MAX_BODY, runSpinCron, saveSettings, sendNow, skipWin, spinOrderPlaced, type SpinDeps } from '@/lib/spin/engine';
+import { createSecret, handleSpinWebhook, MAX_BODY, resetWin, runSpinCron, saveSettings, sendNow, skipWin, spinOrderPlaced, type SpinDeps } from '@/lib/spin/engine';
 import { ServiceError } from '@/lib/integrations/service-errors';
 import { adminClient } from './admin';
 import { integrationEnvStatus, keyRing } from './env';
 import { whatsappDeps } from './whatsapp';
 import { str } from './api';
+import { spinInsights, spinTemplateDraft } from './spin-ai';
 
 const spinDeps = (origin?: string | null): SpinDeps => ({ admin: adminClient(), wa: whatsappDeps(origin), keys: keyRing() });
 
@@ -30,6 +31,9 @@ export async function spinAction(userId: string, body: Record<string, unknown>) 
     case 'save': return saveSettings(d, userId, body);
     case 'create_secret': return createSecret(d, userId, { projectId: str(body.projectId) });
     case 'send_now': return sendNow(d, userId, { id: str(body.id) });
+    case 'reset': return resetWin(d, userId, { id: str(body.id), coupon_code: body.coupon_code, expires_at: body.expires_at, set_expires: body.set_expires, send_now: body.send_now });
+    case 'ai_insights': return spinInsights(userId, body);
+    case 'ai_template': return spinTemplateDraft(userId, body);
     case 'skip': return skipWin(d, userId, { id: str(body.id) });
     default: throw new ServiceError('invalid_input', 'Unknown action', 400);
   }
