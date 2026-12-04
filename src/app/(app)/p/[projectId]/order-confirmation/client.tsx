@@ -10,6 +10,7 @@ import { useProject } from '@/components/project-context';
 import { useToast } from '@/components/toast';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Collapsible } from '@/components/ui/collapsible';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input, Notice } from '@/components/ui/input';
 
@@ -48,8 +49,27 @@ export function ConfirmationClient({ projectId, settings, templates, rows, needs
       {!needsMigration && !waReady && <Notice kind="error">WhatsApp is not connected. <Link className="underline" href={href('/whatsapp/settings')}>Open WhatsApp settings</Link>.</Notice>}
       {!needsMigration && waReady && !optin && <Notice kind="error">Confirm in <Link className="underline" href={href('/whatsapp/settings')}>WhatsApp settings</Link> that customers agreed to receive order updates on WhatsApp. Without it Andaza will not send order messages.</Notice>}
 
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">{Object.entries(STATUS).map(([k, v]) => <div key={k} className="rounded-lg border border-champagne p-3 text-sm"><div className="text-xs text-charcoal/70">{v.label}</div><div className="text-2xl font-medium">{counts[k] ?? 0}</div></div>)}</div>
+
+      <Card className="overflow-x-auto p-0">
+        {rows.length === 0 ? <EmptyState icon={<ShieldCheck size={22} />} title="No orders asked yet">Once this is switched on, each new cash on delivery order appears here with the customer's answer.</EmptyState> : (
+          <table className="w-full min-w-[860px] text-sm"><thead className="border-b border-champagne text-left text-xs text-brown"><tr><th className="p-3">Order</th><th className="p-3">Customer</th><th className="p-3">Answer</th><th className="p-3">Asked</th><th className="p-3">Answered</th><th className="p-3">Store</th><th className="p-3" /></tr></thead>
+            <tbody>{rows.map((r) => (
+              <tr key={r.id} className="border-b border-champagne/60 align-top last:border-0">
+                <td className="p-3 font-medium">{r.order_ref || '–'}<div className="text-xs font-normal text-charcoal/60">{r.order_status}</div></td>
+                <td className="p-3">{r.customer_name ?? '–'}<div className="text-xs text-charcoal/60">{r.phone}</div></td>
+                <td className="p-3"><span className={`rounded-full px-2 py-0.5 text-xs ${STATUS[r.status]?.cls ?? ''}`}>{STATUS[r.status]?.label ?? r.status}</span>{r.answer_source === 'manual' && <span className="ml-1 text-xs text-charcoal/60">by you</span>}{r.detail && <div className="mt-1 text-xs text-charcoal/70">{r.detail}</div>}</td>
+                <td className="p-3 text-charcoal/70">{when(r.asked_at)}{r.attempts > 1 && <div className="text-xs">asked {r.attempts} times</div>}</td><td className="p-3 text-charcoal/70">{when(r.answered_at)}</td>
+                <td className="p-3 text-xs">{SYNC[r.wc_sync]}{r.wc_sync !== 'none' && r.wc_status && <span className="text-charcoal/60"> ({r.wc_status})</span>}{r.wc_error && <div className="text-red-800">{r.wc_error}</div>}</td>
+                <td className="p-3"><div className="flex flex-wrap justify-end gap-1">
+                  {['pending', 'no_answer', 'unreachable', 'skipped'].includes(r.status) && <><Button variant="outline" loading={acting} onClick={() => act('answer', r.id, 'yes')}>Confirm</Button><Button variant="outline" loading={acting} onClick={() => act('answer', r.id, 'no')}>Decline</Button></>}
+                  {['no_answer', 'unreachable', 'skipped'].includes(r.status) && <Button variant="outline" loading={acting} onClick={() => act('ask_again', r.id)}>Ask again</Button>}
+                  {r.wc_sync === 'failed' && <Button variant="outline" loading={acting} onClick={() => act('retry_sync', r.id)}>Retry store update</Button>}</div></td></tr>))}</tbody></table>)}
+      </Card>
+      <p className="text-xs text-charcoal/60">Only a tap on the buttons counts. Typed replies stay in <Link className="underline" href={href('/whatsapp/inbox')}>Conversations</Link> for you to read. A tap changes an order only while it is still open in your store: an order that already shipped keeps its status.</p>
+      <Collapsible title="Settings" summary={settings.enabled && settings.template_id ? `On. Asks when the store order is ${settings.ask_statuses.join(', ')}.` : 'Not set up yet. Open this to choose your template and statuses.'} defaultOpen={!(settings.enabled && settings.template_id)}>
       <Card className="space-y-4 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-medium">Settings</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-medium">What to ask and when</h2>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.enabled} onChange={(e) => set('enabled', e.target.checked)} disabled={needsMigration} />Ask new orders to confirm</label></div>
         <label className="block text-sm"><span className="mb-1 block text-charcoal/70">Template with two quick-reply buttons</span>
           <select aria-label="Template" className={SELECT} value={f.template_id ?? ''} onChange={(e) => pick(e.target.value)}><option value="">Choose an approved template</option>{usable.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.language})</option>)}</select></label>
@@ -76,23 +96,6 @@ export function ConfirmationClient({ projectId, settings, templates, rows, needs
         <div className="flex flex-wrap gap-2"><Button onClick={save} loading={saving} disabled={needsMigration}>Save</Button><Button variant="outline" onClick={testWrite} loading={testing} disabled={needsMigration}>Test store write access</Button></div>
       </Card>
 
-      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">{Object.entries(STATUS).map(([k, v]) => <div key={k} className="rounded-lg border border-champagne p-3 text-sm"><div className="text-xs text-charcoal/70">{v.label}</div><div className="text-2xl font-medium">{counts[k] ?? 0}</div></div>)}</div>
-
-      <Card className="overflow-x-auto p-0">
-        {rows.length === 0 ? <EmptyState icon={<ShieldCheck size={22} />} title="No orders asked yet">Once this is switched on, each new cash on delivery order appears here with the customer's answer.</EmptyState> : (
-          <table className="w-full min-w-[860px] text-sm"><thead className="border-b border-champagne text-left text-xs text-brown"><tr><th className="p-3">Order</th><th className="p-3">Customer</th><th className="p-3">Answer</th><th className="p-3">Asked</th><th className="p-3">Answered</th><th className="p-3">Store</th><th className="p-3" /></tr></thead>
-            <tbody>{rows.map((r) => (
-              <tr key={r.id} className="border-b border-champagne/60 align-top last:border-0">
-                <td className="p-3 font-medium">{r.order_ref || '–'}<div className="text-xs font-normal text-charcoal/60">{r.order_status}</div></td>
-                <td className="p-3">{r.customer_name ?? '–'}<div className="text-xs text-charcoal/60">{r.phone}</div></td>
-                <td className="p-3"><span className={`rounded-full px-2 py-0.5 text-xs ${STATUS[r.status]?.cls ?? ''}`}>{STATUS[r.status]?.label ?? r.status}</span>{r.answer_source === 'manual' && <span className="ml-1 text-xs text-charcoal/60">by you</span>}{r.detail && <div className="mt-1 text-xs text-charcoal/70">{r.detail}</div>}</td>
-                <td className="p-3 text-charcoal/70">{when(r.asked_at)}{r.attempts > 1 && <div className="text-xs">asked {r.attempts} times</div>}</td><td className="p-3 text-charcoal/70">{when(r.answered_at)}</td>
-                <td className="p-3 text-xs">{SYNC[r.wc_sync]}{r.wc_sync !== 'none' && r.wc_status && <span className="text-charcoal/60"> ({r.wc_status})</span>}{r.wc_error && <div className="text-red-800">{r.wc_error}</div>}</td>
-                <td className="p-3"><div className="flex flex-wrap justify-end gap-1">
-                  {['pending', 'no_answer', 'unreachable', 'skipped'].includes(r.status) && <><Button variant="outline" loading={acting} onClick={() => act('answer', r.id, 'yes')}>Confirm</Button><Button variant="outline" loading={acting} onClick={() => act('answer', r.id, 'no')}>Decline</Button></>}
-                  {['no_answer', 'unreachable', 'skipped'].includes(r.status) && <Button variant="outline" loading={acting} onClick={() => act('ask_again', r.id)}>Ask again</Button>}
-                  {r.wc_sync === 'failed' && <Button variant="outline" loading={acting} onClick={() => act('retry_sync', r.id)}>Retry store update</Button>}</div></td></tr>))}</tbody></table>)}
-      </Card>
-      <p className="text-xs text-charcoal/60">Only a tap on the buttons counts. Typed replies stay in <Link className="underline" href={href('/whatsapp/inbox')}>Conversations</Link> for you to read. A tap changes an order only while it is still open in your store: an order that already shipped keeps its status.</p>
+      </Collapsible>
     </div>);
 }

@@ -9,6 +9,7 @@ import { useProject } from '@/components/project-context';
 import { useToast } from '@/components/toast';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Collapsible } from '@/components/ui/collapsible';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input, Notice } from '@/components/ui/input';
 
@@ -62,6 +63,20 @@ export function SpinClient({ projectId, settings, templates, wins, stats, needsM
       {needsMigration && <Notice kind="error">Run migration <strong>0020_spin_wheel.sql</strong> in the Supabase SQL editor (after 0012 to 0019), then reload this page.{detail && <span className="mt-1 block text-xs">Database said: {detail}</span>}</Notice>}
       {!needsMigration && !waReady && <Notice kind="error">WhatsApp is not connected. <Link className="underline" href={href('/whatsapp/settings')}>Open WhatsApp settings</Link>.</Notice>}
 
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">{(['waiting', 'sent', 'recovered', 'converted', 'skipped', 'expired'] as const).map((k) => <div key={k} className="rounded-lg border border-champagne p-3 text-sm"><div className="text-xs text-charcoal/70">{STATUS[k].label}</div><div className="text-2xl font-medium">{stats[k] ?? 0}</div></div>)}</div>
+
+      <Card className="overflow-x-auto p-0">
+        {wins.length === 0 ? <EmptyState icon={<Disc3 size={22} />} title="No wheel wins yet">Once the plugin is connected, every prize a visitor wins appears here with what happened next.</EmptyState> : (
+          <table className="w-full min-w-[820px] text-sm"><thead className="border-b border-champagne text-left text-xs text-brown"><tr><th className="p-3">Won</th><th className="p-3">Phone</th><th className="p-3">Prize</th><th className="p-3">Status</th><th className="p-3">Reminder</th><th className="p-3" /></tr></thead>
+            <tbody>{wins.map((w) => (
+              <tr key={w.id} className="border-b border-champagne/60 align-top last:border-0">
+                <td className="p-3 text-charcoal/70">{when(w.won_at)}</td><td className="p-3">{w.phone}</td>
+                <td className="p-3 font-medium">{w.prize_name}<div className="text-xs font-normal text-charcoal/60">{KIND[w.kind] ?? w.kind}{w.coupon_code ? ` · ${w.coupon_code}` : ''}</div></td>
+                <td className="p-3"><span className={`rounded-full px-2 py-0.5 text-xs ${STATUS[w.status]?.cls ?? ''}`}>{STATUS[w.status]?.label ?? w.status}</span>{w.detail && <div className="mt-1 text-xs text-charcoal/70">{w.detail}</div>}</td>
+                <td className="p-3 text-xs text-charcoal/70">{w.status === 'waiting' ? `Due ${when(w.remind_at)}` : w.reminded_at ? `Sent ${when(w.reminded_at)}` : '–'}</td>
+                <td className="p-3"><div className="flex justify-end gap-1">{w.status === 'waiting' && <><Button variant="outline" loading={acting} onClick={() => act('send_now', w.id)}>Remind now</Button><Button variant="outline" loading={acting} onClick={() => act('skip', w.id)}>Skip</Button></>}</div></td></tr>))}</tbody></table>)}
+      </Card>
+      <Collapsible title="Settings" summary={settings.enabled && settings.secret_set && settings.template_id ? `Reminders are on. Sent ${settings.delay_minutes} minutes after a win.` : 'Not set up yet. Open this to connect the plugin and choose your reminder.'} defaultOpen={!(settings.enabled && settings.secret_set && settings.template_id)}>
       <Card className="space-y-3 p-4">
         <h2 className="font-medium">1. Connect your wheel plugin</h2>
         <ol className="list-decimal space-y-1 pl-5 text-sm text-charcoal/80"><li>Install the updated Dahab Spin &amp; Win plugin (version 1.4.0 or newer) on your WordPress site.</li><li>Create the secret below and copy it. It is shown only once.</li><li>In WordPress open DAHAB, Settings, Andaza. Paste the address and the secret, tick the box, save, then press &ldquo;Send a test message&rdquo;.</li></ol>
@@ -89,18 +104,6 @@ export function SpinClient({ projectId, settings, templates, wins, stats, needsM
         <Button onClick={save} loading={saving} disabled={needsMigration}>Save</Button>
       </Card>
 
-      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">{(['waiting', 'sent', 'recovered', 'converted', 'skipped', 'expired'] as const).map((k) => <div key={k} className="rounded-lg border border-champagne p-3 text-sm"><div className="text-xs text-charcoal/70">{STATUS[k].label}</div><div className="text-2xl font-medium">{stats[k] ?? 0}</div></div>)}</div>
-
-      <Card className="overflow-x-auto p-0">
-        {wins.length === 0 ? <EmptyState icon={<Disc3 size={22} />} title="No wheel wins yet">Once the plugin is connected, every prize a visitor wins appears here with what happened next.</EmptyState> : (
-          <table className="w-full min-w-[820px] text-sm"><thead className="border-b border-champagne text-left text-xs text-brown"><tr><th className="p-3">Won</th><th className="p-3">Phone</th><th className="p-3">Prize</th><th className="p-3">Status</th><th className="p-3">Reminder</th><th className="p-3" /></tr></thead>
-            <tbody>{wins.map((w) => (
-              <tr key={w.id} className="border-b border-champagne/60 align-top last:border-0">
-                <td className="p-3 text-charcoal/70">{when(w.won_at)}</td><td className="p-3">{w.phone}</td>
-                <td className="p-3 font-medium">{w.prize_name}<div className="text-xs font-normal text-charcoal/60">{KIND[w.kind] ?? w.kind}{w.coupon_code ? ` · ${w.coupon_code}` : ''}</div></td>
-                <td className="p-3"><span className={`rounded-full px-2 py-0.5 text-xs ${STATUS[w.status]?.cls ?? ''}`}>{STATUS[w.status]?.label ?? w.status}</span>{w.detail && <div className="mt-1 text-xs text-charcoal/70">{w.detail}</div>}</td>
-                <td className="p-3 text-xs text-charcoal/70">{w.status === 'waiting' ? `Due ${when(w.remind_at)}` : w.reminded_at ? `Sent ${when(w.reminded_at)}` : '–'}</td>
-                <td className="p-3"><div className="flex justify-end gap-1">{w.status === 'waiting' && <><Button variant="outline" loading={acting} onClick={() => act('send_now', w.id)}>Remind now</Button><Button variant="outline" loading={acting} onClick={() => act('skip', w.id)}>Skip</Button></>}</div></td></tr>))}</tbody></table>)}
-      </Card>
+      </Collapsible>
     </div>);
 }
