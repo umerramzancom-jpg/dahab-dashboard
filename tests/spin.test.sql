@@ -1,4 +1,4 @@
--- Spin and win (schema 0001-0021): winners become customers, one win per plugin spin, reminders only when allowed and when nobody ordered, tenant isolation.  psql -f test
+-- Spin and win (schema 0001-0022): winners become customers, one win per plugin spin, reminders only when allowed and when nobody ordered, tenant isolation.  psql -f test
 \set ON_ERROR_STOP on
 \i tests/api/stub-auth.sql
 \i supabase/migrations/0001_schema.sql
@@ -23,6 +23,7 @@
 \i tests/api/after-migrations.sql
 \i supabase/migrations/0020_spin_wheel.sql
 \i supabase/migrations/0021_spin_reset.sql
+\i supabase/migrations/0022_spin_record_always.sql
 \i tests/api/after-migrations.sql
 
 insert into auth.users (id, email, raw_user_meta_data) values
@@ -38,7 +39,7 @@ insert into whatsapp_templates (id, user_id, project_id, name, language, categor
   ('d1000000-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-00000000000a', '11111111-0000-0000-0000-00000000000a', 'gift_reminder', 'en', 'MARKETING', 'APPROVED', 'Hi {{1}}, your gift {{2}}', 2, '[]'),
   ('d2000000-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-00000000000b', '22222222-0000-0000-0000-00000000000b', 'other', 'en', 'MARKETING', 'APPROVED', 'x', 0, '[]');
 
--- ============ 1. nothing is recorded until the owner switches it on
+-- ============ 1. nothing is recorded before the plugin is set up (no secret yet)
 do $$ declare r jsonb; begin
   r := spin_record('11111111-0000-0000-0000-00000000000a', '1', '+923001234567', '10% OFF', 'discount', 10, 'DAHAB-AAA', now() + interval '3 days', 'https://shop.test/', now());
   assert not (r->>'recorded')::boolean and r->>'reason' = 'off', 'off by default: ' || r;
@@ -132,7 +133,8 @@ do $$ declare r jsonb; w uuid; begin
   assert spin_prepare(w)->>'action' = 'failed', 'no template chosen is reported, not silently dropped';
   update spin_settings set enabled = false where project_id = '11111111-0000-0000-0000-00000000000a';
   perform spin_record('11111111-0000-0000-0000-00000000000a', '13', '+923009000006', '5% OFF', 'discount', 5, 'DAHAB-KKK', null, null, now());
-  assert not exists (select 1 from spin_wins where external_id = '13'), 'switched off again: nothing recorded';
+  assert (select status from spin_wins where external_id = '13') = 'skipped' and (select detail from spin_wins where external_id = '13') like '%switched off%', 'switched off: still listed, never messaged';
+  assert (select whatsapp_marketing_consent from customers where phone_normalized = '+923009000006') = 'unknown', 'and nobody is subscribed while it is off';
 end $$;
 
 -- ============ 6b. reset a win: back to waiting, optionally with a corrected code; only the owner; never after an order; at most 3 times

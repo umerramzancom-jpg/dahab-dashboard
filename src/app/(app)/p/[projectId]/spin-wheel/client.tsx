@@ -82,6 +82,8 @@ export function SpinClient({ projectId, settings, templates, wins, stats, needsM
       {needsMigration && <Notice kind="error">Run migration <strong>0020_spin_wheel.sql</strong> in the Supabase SQL editor (after 0012 to 0019), then reload this page.{detail && <span className="mt-1 block text-xs">Database said: {detail}</span>}</Notice>}
       {!needsMigration && !waReady && <Notice kind="error">WhatsApp is not connected. <Link className="underline" href={href('/whatsapp/settings')}>Open WhatsApp settings</Link>.</Notice>}
 
+      {!needsMigration && settings.secret_set && !settings.enabled && <Notice kind="error">Reminders are off. Wins are listed here, but nobody is messaged. Open Settings, choose your template and tick &ldquo;Remind winners who do not order&rdquo;.</Notice>}
+
       <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">{(['waiting', 'sent', 'recovered', 'converted', 'skipped', 'expired'] as const).map((k) => <div key={k} className="rounded-lg border border-champagne p-3 text-sm"><div className="text-xs text-charcoal/70">{STATUS[k].label}</div><div className="text-2xl font-medium">{stats[k] ?? 0}</div></div>)}</div>
 
       <Card className="overflow-x-auto p-0">
