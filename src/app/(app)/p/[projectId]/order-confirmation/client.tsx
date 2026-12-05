@@ -24,7 +24,7 @@ const SELECT = 'h-10 w-full rounded-md border border-champagne bg-cream px-2 tex
 const STATUS: Record<string, { label: string; cls: string }> = {
   pending: { label: 'Waiting for reply', cls: 'bg-blue-100 text-blue-900' }, confirmed: { label: 'Confirmed', cls: 'bg-green-100 text-green-900' }, declined: { label: 'Not confirmed', cls: 'bg-red-100 text-red-900' },
   no_answer: { label: 'No answer', cls: 'bg-amber-100 text-amber-900' }, unreachable: { label: 'Not delivered', cls: 'bg-red-100 text-red-900' }, skipped: { label: 'Not sent', cls: 'bg-champagne text-charcoal' } };
-const SYNC: Record<string, string> = { none: '', pending: 'Updating the store…', done: 'Store updated', failed: 'Store not updated' };
+const SYNC: Record<string, string> = { none: '', pending: 'Updating the store…', done: 'Set in your store', failed: 'Store not updated' };
 const when = (s: string | null) => (s ? new Date(s).toLocaleString() : '–');
 
 export function ConfirmationClient({ projectId, settings, templates, rows, needsMigration, detail, error, waReady, optin, counts }: { projectId: string; settings: ConfSettings; templates: ConfTemplate[]; rows: ConfRow[]; needsMigration: boolean; detail: string | null; error: string | null; waReady: boolean; optin: boolean; counts: Record<string, number> }) {
@@ -60,7 +60,7 @@ export function ConfirmationClient({ projectId, settings, templates, rows, needs
                 <td className="p-3">{r.customer_name ?? '–'}<div className="text-xs text-charcoal/60">{r.phone}</div></td>
                 <td className="p-3"><span className={`rounded-full px-2 py-0.5 text-xs ${STATUS[r.status]?.cls ?? ''}`}>{STATUS[r.status]?.label ?? r.status}</span>{r.answer_source === 'manual' && <span className="ml-1 text-xs text-charcoal/60">by you</span>}{r.detail && <div className="mt-1 text-xs text-charcoal/70">{r.detail}</div>}</td>
                 <td className="p-3 text-charcoal/70">{when(r.asked_at)}{r.attempts > 1 && <div className="text-xs">asked {r.attempts} times</div>}</td><td className="p-3 text-charcoal/70">{when(r.answered_at)}</td>
-                <td className="p-3 text-xs">{SYNC[r.wc_sync]}{r.wc_sync !== 'none' && r.wc_status && <span className="text-charcoal/60"> ({r.wc_status})</span>}{r.wc_error && <div className="text-red-800">{r.wc_error}</div>}</td>
+                <td className="p-3 text-xs">{SYNC[r.wc_sync]}{r.wc_sync !== 'none' && r.wc_status && <span className="text-charcoal/60"> to {r.wc_status} when the customer answered</span>}{r.wc_error && <div className="text-red-800">{r.wc_error}</div>}</td>
                 <td className="p-3"><div className="flex flex-wrap justify-end gap-1">
                   {['pending', 'no_answer', 'unreachable', 'skipped'].includes(r.status) && <><Button variant="outline" loading={acting} onClick={() => act('answer', r.id, 'yes')}>Confirm</Button><Button variant="outline" loading={acting} onClick={() => act('answer', r.id, 'no')}>Decline</Button></>}
                   {['no_answer', 'unreachable', 'skipped'].includes(r.status) && <Button variant="outline" loading={acting} onClick={() => act('ask_again', r.id)}>Ask again</Button>}
