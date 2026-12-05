@@ -1,26 +1,9 @@
 import 'server-only';
-import { adminClient } from './admin';
-import { aiEnv } from './env';
-import { AiError, runModel } from '@/lib/ai/replicate';
+import { runModel } from '@/lib/ai/replicate';
 import { ServiceError } from '@/lib/integrations/service-errors';
 import { buildInsightPrompt, buildTemplatePrompt, INSIGHT_SYSTEM, parseTemplateDraft, parseTemplateRequest, spinFacts, TEMPLATE_SYSTEM, type WinRow } from '@/lib/spin/ai';
-import { UUID_RE } from '@/lib/project';
 
-const LIMIT = 20;
-const FAIL: Record<string, number> = { not_configured: 503, rate_limited: 503, timeout: 504 };
-async function gate(userId: string, projectId: string) {
-  const cfg = aiEnv();
-  if (!cfg) throw new ServiceError('not_configured', 'The AI Advisor is not set up on this server yet. Add REPLICATE_API_TOKEN to the server environment and redeploy.', 503);
-  if (!UUID_RE.test(projectId)) throw new ServiceError('not_found', 'Project not found', 404);
-  const admin = adminClient();
-  const { data: p } = await admin.from('projects').select('id,name').eq('id', projectId).eq('user_id', userId).maybeSingle();
-  if (!p) throw new ServiceError('not_found', 'Project not found', 404);
-  const { data: ok, error } = await admin.rpc('rate_limit_hit', { p_key: `ai:${userId}`, p_limit: LIMIT, p_window_seconds: 3600 });
-  if (error) throw new ServiceError('internal', 'Could not check usage limits. Please try again.', 500);
-  if (!ok) throw new ServiceError('rate_limited', `You have reached the limit of ${LIMIT} AI requests per hour. Please try again later.`, 429);
-  return { cfg, admin, name: (p as { name: string }).name };
-}
-const wrap = (e: unknown): never => { if (e instanceof AiError) throw new ServiceError(e.kind === 'not_configured' ? 'not_configured' : 'internal', e.message, FAIL[e.kind] ?? 502); throw e; };
+import { gate, wrap } from './ai-gate';
 
 /** "Review my wheel": figures computed here, wording by the model. */
 export async function spinInsights(userId: string, body: Record<string, unknown>) {

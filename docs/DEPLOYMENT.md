@@ -297,3 +297,12 @@ Limits: Andaza cannot see whether the coupon itself was used, only whether the p
 ## Orders the webhook missed
 
 If WooCommerce fails to deliver an order webhook (for example it was switched off after repeated errors), the next sync still imports the order. When a sync finds an order that is new to Andaza and was placed in the last 48 hours, it now runs the same steps as a live order: order emails, WhatsApp messages, automations, Spin and win bookkeeping and the cash-on-delivery confirmation question. Every message carries a key per order, so nothing is sent twice. The very first sync after connecting a store never does this, and at most 10 orders are processed per sync. Keep the scheduled sync on (the cron secret set) and use a short "Sync every" interval as the safety net. This needs `APP_URL` set on the server.
+
+
+## AI replies in WhatsApp conversations
+
+In **WhatsApp, Conversations**, a customer chat shows a **Reply with AI (Roman Urdu)** box while the 24-hour reply window is open. Pick what the reply should do (order status, confirm details, ask address, sorry for delay, thanks, price, returns), optionally add your own words and a tone, then press **Suggest replies** for three drafts, or write a few words yourself and press **Polish my text**. Press **Use this reply**, edit, then **Send reply**. The AI never sends anything by itself.
+
+- It sees only this chat and the customer's last three orders (status, payment, total, items). It is told never to invent order status, dates, prices or refund promises, never to include links or ask for OTPs, and to say "the team will check" when a fact is missing.
+- Needs `REPLICATE_API_TOKEN` (same as the AI Advisor). Limit: 60 reply drafts per hour per user, counted separately from the AI Advisor's 20.
+- No database change and no migration.

@@ -30,6 +30,7 @@ export async function whatsappAction(userId: string, body: Record<string, unknow
     case 'start': return startCampaign(d, userId, { campaignId });
     case 'continue': return continueCampaign(d, userId, { campaignId });
     case 'cancel': return cancelCampaign(d, userId, { campaignId });
+    case 'ai_reply': { const { whatsappReplyDrafts } = await import('./whatsapp-ai'); return whatsappReplyDrafts(userId, body); }
     default: throw new ServiceError('invalid_input', 'Unknown action', 400);
   }
 }
