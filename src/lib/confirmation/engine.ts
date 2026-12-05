@@ -8,6 +8,7 @@ import { orderSummary } from '../email/transactional.ts';
 import { processQueue as waProcess, type WaDeps } from '../whatsapp/service.ts';
 import { ServiceError } from '../integrations/service-errors.ts';
 import { WooError } from '../integrations/woo-client.ts';
+import { addDaysIso, DEFAULT_THANKS_NO, DEFAULT_THANKS_YES, DEFAULT_TRACKING, formatEta, renderMessage, TRACKING_ID, unknownVars } from './messages.ts';
 
 export interface WooWriter { updateOrderStatus(id: number, status: string, note?: string): Promise<{ status: string }>; touchOrder(id: number): Promise<void> }
 export interface ConfDeps { admin: SupabaseClient; wa: WaDeps; woo: (integrationId: string) => Promise<WooWriter>; now?: () => Date }
@@ -16,11 +17,9 @@ const bad = (m: string, status = 400) => new ServiceError('invalid_input', m, st
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLUG = /^[a-z0-9_-]{1,40}$/;
 export const ASK_WINDOW_MS = 48 * 3_600_000;
-export const THANKS_CONFIRMED = 'Thank you! Your order is confirmed and will be on its way soon.';
-export const THANKS_DECLINED = 'Understood. Your order has been cancelled. You are welcome to order again any time.';
 
-export interface Settings { enabled: boolean; template_id: string | null; params: string[]; confirm_button: number; decline_button: number; ask_statuses: string[]; confirmed_wc_status: string; declined_wc_status: string; writeback: boolean; no_reply_hours: number; thank_you: boolean }
-const SETTINGS_COLS = 'enabled,template_id,params,confirm_button,decline_button,ask_statuses,confirmed_wc_status,declined_wc_status,writeback,no_reply_hours,thank_you';
+export interface Settings { enabled: boolean; template_id: string | null; params: string[]; confirm_button: number; decline_button: number; ask_statuses: string[]; confirmed_wc_status: string; declined_wc_status: string; writeback: boolean; no_reply_hours: number; thank_you: boolean; thanks_yes?: string | null; thanks_no?: string | null; tracking_text?: string | null; tracking_days?: number }
+const SETTINGS_COLS = 'enabled,template_id,params,confirm_button,decline_button,ask_statuses,confirmed_wc_status,declined_wc_status,writeback,no_reply_hours,thank_you,thanks_yes,thanks_no,tracking_text,tracking_days';
 
 /** A button tap's payload: cf:<question id>:y|n|x. Anything else is not ours. */
 export function parsePayload(p: string | null | undefined): { id: string; answer: 'yes' | 'no' | 'other' } | null {
@@ -28,8 +27,12 @@ export function parsePayload(p: string | null | undefined): { id: string; answer
   return { id: m[1].toLowerCase(), answer: m[2].toLowerCase() === 'y' ? 'yes' : m[2].toLowerCase() === 'n' ? 'no' : 'other' };
 }
 
+const BASE_COLS = 'enabled,template_id,params,confirm_button,decline_button,ask_statuses,confirmed_wc_status,declined_wc_status,writeback,no_reply_hours,thank_you';
 async function loadSettings(d: ConfDeps, projectId: string): Promise<Settings | null> {
-  const { data } = await d.admin.from('confirmation_settings').select(SETTINGS_COLS).eq('project_id', projectId).maybeSingle();
+  const r = await d.admin.from('confirmation_settings').select(SETTINGS_COLS).eq('project_id', projectId).maybeSingle();
+  if (!r.error) return (r.data as Settings | null) ?? null;
+  // Migration 0023 not run yet: keep working with the original columns instead of switching confirmations off.
+  const { data } = await d.admin.from('confirmation_settings').select(BASE_COLS).eq('project_id', projectId).maybeSingle();
   return (data as Settings | null) ?? null;
 }
 
@@ -97,7 +100,13 @@ export async function answerConfirmation(d: ConfDeps, v: { id: string; answer: '
   if (r.writeback) await writeback(d, v.id);
   if (v.source === 'whatsapp' && s?.thank_you && row.customer_id && !r.note) {
     try {
-      const { error: qe } = await d.admin.rpc('wa_queue_reply', { p_project: row.project_id, p_customer: row.customer_id, p_body: v.answer === 'yes' ? THANKS_CONFIRMED : THANKS_DECLINED, p_key: `ack:${v.id}` });
+      const [{ data: o }, { data: cu }, { data: pr }] = await Promise.all([
+        d.admin.from('order_confirmations').select('order_id').eq('id', v.id).maybeSingle().then(async (x) => ({ data: x.data ? (await d.admin.from('orders').select('order_ref').eq('id', (x.data as { order_id: string }).order_id).maybeSingle()).data : null })),
+        d.admin.from('customers').select('name').eq('id', row.customer_id).maybeSingle(),
+        d.admin.from('projects').select('name').eq('id', row.project_id).maybeSingle()]);
+      const text = (v.answer === 'yes' ? s.thanks_yes : s.thanks_no)?.trim() || (v.answer === 'yes' ? DEFAULT_THANKS_YES : DEFAULT_THANKS_NO);
+      const body = renderMessage(text, { name: String((cu as { name?: string } | null)?.name ?? '').split(' ')[0] || 'ji', order_id: String((o as { order_ref?: string } | null)?.order_ref ?? '').replace(/^#/, ''), store: String((pr as { name?: string } | null)?.name ?? '') });
+      const { error: qe } = await d.admin.rpc('wa_queue_reply', { p_project: row.project_id, p_customer: row.customer_id, p_body: body, p_key: `ack:${v.id}` });
       if (!qe) await waProcess(d.wa, row.project_id, { kind: 'service', limit: 5, deadline: nowOf(d).getTime() + 10_000 });
     } catch { /* the thank-you is a courtesy: the order is already updated */ }
   }
@@ -152,6 +161,10 @@ export async function saveSettings(d: ConfDeps, userId: string, v: Record<string
   if (!SLUG.test(okS) || !SLUG.test(noS)) throw bad('The WooCommerce statuses must be status names such as processing or cancelled.');
   const cb = Number(v.confirm_button ?? 0), db = Number(v.decline_button ?? 1);
   if (![0, 1, 2].includes(cb) || ![0, 1, 2].includes(db) || cb === db) throw bad('Choose two different buttons for Confirm and Not confirmed.');
+  const clean = (x: unknown, max: number, label: string) => { const t = String(x ?? '').replace(/\r/g, '').trim(); if (t.length > max) throw bad(`${label} is too long (up to ${max} characters).`); const u = unknownVars(t); if (u.length) throw bad(`${label} uses {${u[0]}}, which Andaza does not know. Use {name}, {order_id}, {courier}, {tracking_id}, {delivery_date} or {store}.`); return t || null; };
+  const thanksYes = clean(v.thanks_yes, 500, 'The confirmed thank-you'), thanksNo = clean(v.thanks_no, 500, 'The declined thank-you'), trackingText = clean(v.tracking_text, 800, 'The tracking message');
+  if (trackingText && !trackingText.includes('{tracking_id}')) throw bad('The tracking message must include {tracking_id}.');
+  const trackingDays = Number(v.tracking_days ?? 4); if (!Number.isInteger(trackingDays) || trackingDays < 1 || trackingDays > 30) throw bad('Usual delivery time must be between 1 and 30 days.');
   const templateId = v.template_id ? String(v.template_id) : null;
   let params: string[] = (Array.isArray(v.params) ? v.params : []).map((x) => String(x ?? '').slice(0, 200));
   if (enabled || templateId) {
@@ -171,8 +184,8 @@ export async function saveSettings(d: ConfDeps, userId: string, v: Record<string
     if (w?.status !== 'connected') throw bad('Connect WhatsApp first (WhatsApp settings).');
     if (!w.tx_optin_confirmed) throw bad('Confirm in WhatsApp settings that your customers agreed to receive order updates on WhatsApp (checkout notice or consent), then switch this on.');
   }
-  const { error } = await d.admin.from('confirmation_settings').upsert({ project_id: projectId, user_id: userId, enabled, template_id: templateId, params, confirm_button: cb, decline_button: db, ask_statuses: statuses, confirmed_wc_status: okS, declined_wc_status: noS, writeback, no_reply_hours: hours, thank_you }, { onConflict: 'project_id' });
-  if (error) throw new ServiceError('internal', 'Could not save the settings', 500);
+  const { error } = await d.admin.from('confirmation_settings').upsert({ project_id: projectId, user_id: userId, enabled, template_id: templateId, params, confirm_button: cb, decline_button: db, ask_statuses: statuses, confirmed_wc_status: okS, declined_wc_status: noS, writeback, no_reply_hours: hours, thank_you, thanks_yes: thanksYes, thanks_no: thanksNo, tracking_text: trackingText, tracking_days: trackingDays }, { onConflict: 'project_id' });
+  if (error) throw new ServiceError('internal', /thanks_|tracking_|column|schema cache/i.test(error.message) ? 'Run migration 0023_confirmation_messages.sql in the Supabase SQL editor first, then save again.' : 'Could not save the settings', 500);
   return { saved: true };
 }
 
@@ -197,6 +210,35 @@ export async function reask(d: ConfDeps, userId: string, v: { id: string }) {
   const q = await queueAsk(d, c.project_id, s, c.id, r.order_id, r.customer_id, r.key, { order_id: String((o as { order_ref?: string } | null)?.order_ref ?? '').replace(/^#/, ''), customer_name: 'there' });
   return { asked: q.started, reason: q.reason ?? null };
 }
+/** Sends the courier and tracking details to a customer who confirmed, as a free message inside WhatsApp's 24-hour window (the database refuses it once the window is closed). */
+export async function sendTracking(d: ConfDeps, userId: string, v: { id: string; courier?: unknown; trackingId?: unknown; eta?: unknown; text?: unknown }) {
+  const c = await ownConfirmation(d, userId, v.id);
+  const { data } = await d.admin.from('order_confirmations').select('status,customer_id,phone,order_id').eq('id', c.id).maybeSingle();
+  const row = data as { status: string; customer_id: string | null; phone: string; order_id: string } | null;
+  if (!row || row.status !== 'confirmed') throw bad('Send tracking only for orders the customer confirmed.', 409);
+  if (!row.customer_id) throw bad('This order is not linked to a customer, so a message cannot be sent.', 409);
+  const courier = String(v.courier ?? '').replace(/\s+/g, ' ').trim().slice(0, 60), tid = String(v.trackingId ?? '').replace(/\s+/g, ' ').trim();
+  if (!courier) throw bad('Choose the courier.');
+  if (!TRACKING_ID.test(tid)) throw bad('Enter the tracking ID exactly as the courier gave it (letters, numbers and dashes, 5 to 40 characters).');
+  const eta = String(v.eta ?? ''), etaText = formatEta(eta); if (!etaText) throw bad('Choose the estimated delivery date.');
+  const today = nowOf(d).toISOString().slice(0, 10); if (eta < addDaysIso(today, -1)) throw bad('The estimated delivery date is in the past.');
+  const text = String(v.text ?? '').replace(/\r/g, '').trim();
+  if (!text || text.length > 1000) throw bad('Write the message (up to 1000 characters).');
+  if (!text.includes(tid)) throw bad('The message must contain the tracking ID.');
+  const { data: open } = await d.admin.rpc('wa_window_open', { p_project: c.project_id, p_phone: row.phone });
+  if (!open) throw bad('The 24-hour window is closed: this customer has not written to you in the last 24 hours, and WhatsApp only allows free messages inside that window. Send the tracking by SMS or call, or create a tracking template in WhatsApp Manager.', 409);
+  const { data: id, error } = await d.admin.rpc('wa_queue_reply', { p_project: c.project_id, p_customer: row.customer_id, p_body: text, p_key: `track:${c.id}:${tid.toLowerCase().replace(/[^a-z0-9]/g, '')}` });
+  if (error) throw bad(/24 hours|opted out|phone|Write a message|Customer not found/.test(error.message) ? error.message : 'Could not queue the message');
+  if (!id) throw bad('This tracking message was already sent.', 409);
+  await waProcess(d.wa, c.project_id, { kind: 'service', limit: 5, deadline: nowOf(d).getTime() + 12_000 });
+  const { data: m } = await d.admin.from('whatsapp_messages').select('status,error').eq('id', id as string).maybeSingle();
+  const st = m as { status: string; error: string | null } | null;
+  if (st?.status === 'failed') throw bad(st.error ?? 'WhatsApp could not deliver the message.', 502);
+  await d.admin.from('order_confirmations').update({ tracking_courier: courier, tracking_number: tid, tracking_eta: eta, tracking_sent_at: nowOf(d).toISOString() }).eq('id', c.id);
+  return { sent: true, status: st?.status ?? 'queued' };
+}
+export { DEFAULT_TRACKING };
+
 /** Checks the store keys may edit orders by saving one order with no changes. A read-only key is refused. */
 export async function testWriteAccess(d: ConfDeps, userId: string, v: { projectId: string }) {
   await ownProject(d, userId, v.projectId);

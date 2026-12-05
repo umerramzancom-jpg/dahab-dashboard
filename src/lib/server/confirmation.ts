@@ -1,5 +1,5 @@
 import 'server-only';
-import { handleTaps, manualAnswer, reask, retryWriteback, runConfirmationSweep, saveSettings, startConfirmation, testWriteAccess, type ConfDeps } from '@/lib/confirmation/engine';
+import { handleTaps, manualAnswer, reask, retryWriteback, sendTracking, runConfirmationSweep, saveSettings, startConfirmation, testWriteAccess, type ConfDeps } from '@/lib/confirmation/engine';
 import { ServiceError } from '@/lib/integrations/service-errors';
 import { adminClient } from './admin';
 import { integrationService } from './integrations';
@@ -22,6 +22,7 @@ export async function confirmationAction(userId: string, body: Record<string, un
     case 'save': return saveSettings(d, userId, body);
     case 'answer': return manualAnswer(d, userId, { id: str(body.id), answer: body.answer });
     case 'retry_sync': return retryWriteback(d, userId, { id: str(body.id) });
+    case 'send_tracking': return sendTracking(d, userId, { id: str(body.id), courier: body.courier, trackingId: body.trackingId, eta: body.eta, text: body.text });
     case 'ask_again': return reask(d, userId, { id: str(body.id) });
     case 'test_write': return testWriteAccess(d, userId, { projectId: str(body.projectId) });
     default: throw new ServiceError('invalid_input', 'Unknown action', 400);

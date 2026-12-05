@@ -306,3 +306,13 @@ In **WhatsApp, Conversations**, a customer chat shows a **Reply with AI (Roman U
 - It sees only this chat and the customer's last three orders (status, payment, total, items). It is told never to invent order status, dates, prices or refund promises, never to include links or ask for OTPs, and to say "the team will check" when a fact is missing.
 - Needs `REPLICATE_API_TOKEN` (same as the AI Advisor). Limit: 60 reply drafts per hour per user, counted separately from the AI Advisor's 20.
 - No database change and no migration.
+
+## Thank-you wording and tracking messages (migration 0023)
+
+Run `supabase/migrations/0023_confirmation_messages.sql` once (additive; the app keeps working without it, but saving the new settings needs it), then `notify pgrst, 'reload schema';` and redeploy.
+
+**Wording.** Under Order confirmation, Settings, "Messages after the customer answers", you can write your own reply for Confirm and for Not confirmed. Empty boxes use the standard Roman Urdu wording. Placeholders: `{name}`, `{order_id}`, `{courier}`, `{tracking_id}`, `{delivery_date}`, `{store}`. A placeholder Andaza does not know is refused when saving.
+
+**Tracking.** A confirmed order shows **Send tracking** while the customer's 24-hour window is open (it opens when they tap Confirm or write to you). Choose the courier, type the tracking ID the courier gave you and the estimated delivery date (pre-filled from "Usual delivery time"), check the message, and send. It goes as a free message inside the window; the same tracking ID is never sent twice, and the row then shows what was sent. If the window has closed, the row says so: WhatsApp then allows only an approved template (create a Utility template with the tracking ID and date as variables in WhatsApp Manager if you often ship after 24 hours), or send it by SMS or a call.
+
+**Costs.** The confirmation question is the paid template message. The customer's tap opens the window; the thank-you and the tracking message inside it are free.

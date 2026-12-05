@@ -5,7 +5,7 @@ import { ConfirmationClient } from './client';
 export const metadata = { title: 'Order confirmation' };
 export default async function OrderConfirmationPage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = await params;
-  await loadProject(projectId);
+  const proj = await loadProject(projectId);
   const r = await loadConfirmation(projectId);
-  return <ConfirmationClient projectId={projectId} {...r} />;
+  return <ConfirmationClient projectId={projectId} projectName={proj.project.name} {...r} />;
 }

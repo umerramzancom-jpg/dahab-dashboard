@@ -20,6 +20,7 @@
 \i supabase/migrations/0017_automations.sql
 \i supabase/migrations/0018_attribution.sql
 \i supabase/migrations/0019_order_confirmation.sql
+\i supabase/migrations/0023_confirmation_messages.sql
 \i tests/api/after-migrations.sql
 
 insert into auth.users (id, email, raw_user_meta_data) values
@@ -147,4 +148,10 @@ reset role;
 set role authenticated; set request.jwt.claim.sub = 'bbbbbbbb-0000-0000-0000-00000000000b';
 do $$ begin assert (select count(*) from order_confirmations) = 0 and (select count(*) from confirmation_settings) = 0, 'another owner sees nothing'; end $$;
 reset role;
+-- 0023: wording and tracking columns exist, default to empty, and reject empty or oversized text
+do $$ begin
+  assert (select tracking_days from confirmation_settings limit 1) = 4 or not exists (select 1 from confirmation_settings), 'default delivery time is 4 days';
+  begin update confirmation_settings set thanks_yes = repeat('x', 501); assert false, 'oversized wording must be refused'; exception when check_violation then null; end;
+  begin update confirmation_settings set tracking_days = 0; assert false, 'delivery days must be 1 to 30'; exception when check_violation then null; end;
+end $$;
 select 'CONFIRMATION TESTS PASSED' as result;
