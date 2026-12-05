@@ -8,6 +8,8 @@ export interface MetaTemplate { id: string; name: string; language: string; cate
 export interface WaProvider {
   send(m: WaOut): Promise<WaSendResult>;
   verify(): Promise<WaVerify>;
+  /** Tells Meta to deliver this account's replies and delivery statuses to the app's webhook. Without it the webhook settings alone deliver nothing. */
+  subscribeApp?(): Promise<{ ok: boolean; error?: string }>;
   listTemplates(): Promise<{ ok: true; templates: MetaTemplate[] } | { ok: false; error: string; busy?: boolean }>;
 }
 type FetchFn = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ status: number; json(): Promise<unknown> }>;
@@ -52,6 +54,11 @@ export function metaProvider(c: MetaCreds, fetchFn: FetchFn = fetch as unknown a
       const w = await call(`/${c.wabaId}?fields=name`, { method: 'GET' });
       if (w.status !== 200) return { ok: false, detail: 'The token cannot read this WhatsApp Business Account ID. Check the ID, and that the token\'s system user has access to the account.' };
       return { ok: true, detail: 'Connected', displayPhone: String(p.json.display_phone_number ?? ''), verifiedName: String(p.json.verified_name ?? ''), quality: String(p.json.quality_rating ?? '') };
+    },
+    async subscribeApp() {
+      const r = await call(`/${c.wabaId}/subscribed_apps`, { method: 'POST' });
+      if (r.status >= 200 && r.status < 300 && r.json.success !== false) return { ok: true };
+      return { ok: false, error: errOf(r.json).msg || `WhatsApp refused (${r.status})` };
     },
     async listTemplates() {
       const out: MetaTemplate[] = [];

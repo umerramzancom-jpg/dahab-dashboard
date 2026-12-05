@@ -55,8 +55,12 @@ export async function connectWhatsapp(d: WaDeps, userId: string, v: { projectId:
   if (secret && !/^[A-Za-z0-9]{16,64}$/.test(secret)) throw bad('That App Secret looks invalid (letters and numbers only).');
   const id = existing?.id ?? randomUUID();
   const useToken = token || decryptJson<{ token: string }>(existing!.access_token_enc!, d.keys, tokAad(id)).value.token;
-  const check = await (d.provider ?? ((x: MetaCreds) => metaProvider(x)))({ accessToken: useToken, phoneNumberId, wabaId }).verify();
+  const prov = (d.provider ?? ((x: MetaCreds) => metaProvider(x)))({ accessToken: useToken, phoneNumberId, wabaId });
+  const check = await prov.verify();
   if (!check.ok) throw bad(check.detail, check.busy ? 502 : 400);
+  // Make Meta send this account's replies and statuses to the app webhook (best effort: sending works without it).
+  const sub = prov.subscribeApp ? await prov.subscribeApp().catch(() => ({ ok: false, error: 'could not be reached' })) : { ok: true };
+  if (!sub.ok) check.detail = `Connected, but replies are not reaching Andaza: ${sub.error ?? 'WhatsApp refused'}. The token needs whatsapp_business_management for this account.`;
   let verifyToken: string | null = null;
   const row: Record<string, unknown> = { waba_id: wabaId, phone_number_id: phoneNumberId, display_phone: check.displayPhone || null, verified_name: check.verifiedName || null, quality_rating: check.quality || null, status: 'connected', status_detail: check.detail, last_checked_at: nowOf(d).toISOString(), tx_optin_confirmed: v.txOptin === undefined ? (existing?.tx_optin_confirmed ?? false) : v.txOptin === true };
   if (token) row.access_token_enc = encryptJson({ token }, d.keys.current, tokAad(id));
