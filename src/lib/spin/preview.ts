@@ -31,3 +31,18 @@ export function guessParams(body: string, count: number): string[] {
 export function previewBody(body: string, params: string[], sample: Record<string, string>): string {
   return body.replace(/\{\{(\d+)\}\}/g, (_m, n: string) => { const p = (params[Number(n) - 1] ?? '').trim(); return p.replace(/\{\{([a-z_]+)\}\}/g, (_x, k: string) => sample[k] ?? `{{${k}}}`) || '…'; });
 }
+
+const WA_FAIL: [RegExp, string][] = [
+  [/131049/, 'WhatsApp did not deliver this promotional message to protect people from too many offers. Meta decides this per person; it is not charged. Try again later with Reset, or reach them another way.'],
+  [/131026|131021|131000/, 'This number could not receive the message. It may not be on WhatsApp, or it has not accepted the latest WhatsApp terms.'],
+  [/131047|131051/, 'The 24-hour window is closed, so only an approved template could be sent.'],
+  [/131048|131056|130429|80007/, 'WhatsApp is limiting how fast messages can be sent. Try again later with Reset.'],
+  [/132000|132001|132005|132007|132012|132015|132016/, 'The template did not fit the values sent. Check the template and its variables in Spin and win settings.'],
+  [/190|463|467|\b401\b/, 'The WhatsApp access token was refused. Open WhatsApp settings and press Save and check.'],
+];
+/** A plain-language reason for a failed WhatsApp message, from its error text or code. Unknown errors are shown as WhatsApp reported them. */
+export function explainWaFailure(error: string | null, code?: string | null): string {
+  const t = `${code ?? ''} ${error ?? ''}`;
+  for (const [re, msg] of WA_FAIL) if (re.test(t)) return msg;
+  return (error ?? '').trim() || 'WhatsApp could not deliver this message.';
+}

@@ -22,3 +22,8 @@ const out = previewBody(gift, ['{{customer_name}}', '{{prize}}', '{{expires}}'],
 assert.ok(out.includes('Aslamualukum Ayesha,') && out.includes('"BUY 2 GET 1 FREE"') && out.includes('Yeh offer 9 Dec, 6:40 PM tak hai.'));
 assert.ok(previewBody('A {{1}} B', [''], sample).includes('A … B'));
 console.log('spin preview tests passed');
+
+import { explainWaFailure } from '../src/lib/spin/preview.ts';
+assert.match(explainWaFailure('(#131049) In order to maintain a healthy ecosystem engagement, the message failed to be delivered.', '131049'), /protect people from too many offers/);
+assert.match(explainWaFailure(null, '131026'), /not be on WhatsApp/);
+assert.equal(explainWaFailure('Something odd', null), 'Something odd');
