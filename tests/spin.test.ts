@@ -77,6 +77,16 @@ const base = (extra: Record<string, unknown> = {}) => fake({ spin_settings: [{ p
   const wrongKey = fake({ spin_settings: [{ project_id: P, enabled: true, secret_enc: encryptJson({ secret }, randomBytes(32), `spin:${P}`) }] }, { rate_limit_hit: () => true });
   assert.equal((await hook(wrongKey, raw)).status, 500, 'an unreadable secret is a server problem, not a 401');
   const dup = await hook(base({ spin_record: () => ({ recorded: false, reason: 'duplicate' }) }), raw); assert.deepEqual([dup.status, dup.body.recorded, dup.body.reason], [200, true === false, 'duplicate'], 'a repeat delivery is acknowledged');
+  // the answer tells the plugin when the reminder is due, so it can call back at that moment
+  const withId = base({ spin_record: () => ({ recorded: true, id: 'w9', status: 'waiting' }) }); withId.tables.spin_wins = [{ id: 'w9', project_id: P, remind_at: '2026-12-08T09:00:00.000Z' }];
+  assert.equal((await hook(withId, raw)).body.remind_at, '2026-12-08T09:00:00.000Z');
+  assert.equal((await hook(base({ spin_record: () => ({ recorded: true, id: 'w9', status: 'skipped' }) }), raw)).body.remind_at, undefined, 'nothing is due for a skipped win');
+  // a signed "tick" sends only THIS project's due reminders
+  const OTHER = '22222222-0000-0000-0000-00000000000b'; const prepared: string[] = [];
+  const ticker = base({ spin_prepare: (a) => { prepared.push(String(a.p_id)); return { action: 'none' }; } });
+  ticker.tables.spin_wins = [{ id: 'mine', project_id: P, status: 'waiting', remind_at: '2026-12-01T00:00:00.000Z' }, { id: 'theirs', project_id: OTHER, status: 'waiting', remind_at: '2026-12-01T00:00:00.000Z' }, { id: 'later', project_id: P, status: 'waiting', remind_at: '2099-01-01T00:00:00.000Z' }];
+  const tk = await hook(ticker, body({ event: 'tick' })); assert.deepEqual([tk.status, tk.body.tick], [200, true]); assert.deepEqual(prepared, ['mine'], 'other projects and future reminders are untouched');
+  assert.equal((await hook(base(), body({ event: 'tick' }), { sig: 'x' })).status, 401, 'an unsigned tick does nothing');
   const failing = base(); (failing.admin as { rpc: unknown }).rpc = async (n: string) => (n === 'spin_record' ? { data: null, error: { message: 'boom' } } : { data: true, error: null }); assert.equal((await hook(failing, raw)).status, 500, 'a database failure makes the plugin retry');
 }
 
@@ -92,7 +102,7 @@ const base = (extra: Record<string, unknown> = {}) => fake({ spin_settings: [{ p
   assert.deepEqual(r, { sent: 1, closed: 0, failed: 0 });
   const q = f.log.find((x) => x.name === 'wa_queue_automation')!.args;
   assert.equal(q.p_kind, 'promotional', 'a reminder is a promotion, so consent is enforced'); assert.equal(q.p_key, `spin:${W}`, 'one reminder per win, whatever happens'); assert.equal(q.p_template, T);
-  const v = q.p_vars as Record<string, unknown>; assert.equal(v.coupon_code, 'DAHAB-ABC'); assert.equal(v.prize, '10% OFF'); assert.equal(v.customer_name, 'Ayesha'); assert.equal(v.expires, '10 Dec 2026'); assert.deepEqual(v._params, ['{{customer_name}}', '{{prize}}', '{{coupon_code}}', '{{expires}}']);
+  const v = q.p_vars as Record<string, unknown>; assert.equal(v.coupon_code, 'DAHAB-ABC'); assert.equal(v.prize, '10% OFF'); assert.equal(v.customer_name, 'Ayesha'); assert.equal(v.expires, '10 Dec, 3:00 PM'); assert.deepEqual(v._params, ['{{customer_name}}', '{{prize}}', '{{coupon_code}}', '{{expires}}']);
   assert.equal(f.log.find((x) => x.name === 'spin_mark')!.args.p_status, 'sent');
   // a duplicate queue (the message already exists) counts as sent and is never sent twice
   const d = mk(prepared(), { queued: false, skip_reason: null, duplicate: true }); assert.equal((await runSpinCron(dep(d), Date.now() + 5000)).sent, 1);

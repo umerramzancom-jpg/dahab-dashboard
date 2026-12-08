@@ -316,3 +316,14 @@ Run `supabase/migrations/0023_confirmation_messages.sql` once (additive; the app
 **Tracking.** A confirmed order shows **Send tracking** while the customer's 24-hour window is open (it opens when they tap Confirm or write to you). Choose the courier, type the tracking ID the courier gave you and the estimated delivery date (pre-filled from "Usual delivery time"), check the message, and send. It goes as a free message inside the window; the same tracking ID is never sent twice, and the row then shows what was sent. If the window has closed, the row says so: WhatsApp then allows only an approved template (create a Utility template with the tracking ID and date as variables in WhatsApp Manager if you often ship after 24 hours), or send it by SMS or a call.
 
 **Costs.** The confirmation question is the paid template message. The customer's tap opens the window; the thank-you and the tracking message inside it are free.
+
+## Spin and win: reminders exactly on time, and one-day prizes
+
+**Why reminders came at one fixed time.** Vercel's free plan runs a scheduled job only once a day, so a reminder due at 8:40 PM waited for the next daily run. Two things now make it exact:
+
+1. **Plugin 1.5.0 (automatic).** When a prize is won, Andaza answers with the moment the reminder is due and the plugin calls Andaza back at that moment, so the reminder goes out within seconds of the delay you chose (default 2 hours, **Spin and win, Settings, Remind after**). WordPress runs that callback on the next visit to the shop, so a quiet night can delay it a little.
+2. **Optional safety net (guaranteed).** `GET /api/cron/spin` (header `Authorization: Bearer <CRON_SECRET>`) sends only the due Spin reminders and is cheap enough to call every minute. Either paste `supabase/optional/spin-reminders-every-minute.sql` into the Supabase SQL editor (after putting your CRON_SECRET in it), or add a 1-minute job for that address in cron-job.org.
+
+**One-day prizes.** Plugin 1.5.0 sets prizes to expire 24 hours after the win, to the minute (the WooCommerce coupon gets that exact time). Prizes still on the old 48-hour default are switched once on update; change any prize under **DAHAB, Prizes, Expiry (hours)**. The reminder text can show the exact end time: use `{{expires}}`, which now prints for example `9 Dec, 6:40 PM`.
+
+**Check your template variables.** In Spin and win settings the preview shows the message as the customer sees it. If a variable shows the wrong thing (for example the code where the end time should be), press **Use the suggested values** or pick the right value for each `{{n}}`.

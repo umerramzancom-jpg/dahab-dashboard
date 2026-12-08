@@ -9,6 +9,7 @@ import { useProject } from '@/components/project-context';
 import { useToast } from '@/components/toast';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { fmtDate, guessParams, previewBody } from '@/lib/spin/preview';
 import { Collapsible } from '@/components/ui/collapsible';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input, Notice } from '@/components/ui/input';
@@ -41,8 +42,8 @@ export function SpinClient({ projectId, settings, templates, wins, stats, needsM
   useEffect(() => { setUrl(`${window.location.origin}/api/webhooks/spin/${projectId}`); }, [projectId]);
   const copy = async (text: string, what: string) => { try { await navigator.clipboard.writeText(text); toast.success(`${what} copied.`); } catch { toast.error('Copy did not work. Select the text and copy it.'); } };
   const pick = (key: 'template_id' | 'gift_template_id', pk: 'params' | 'gift_params', id: string) => {
-    const t = templates.find((x) => x.id === id), def = ['{{customer_name}}', '{{prize}}', '{{coupon_code}}', '{{expires}}'];
-    setF((x) => ({ ...x, [key]: id || null, [pk]: Array.from({ length: t?.param_count ?? 0 }, (_, i) => x[pk][i] ?? def[i] ?? '') }));
+    const t = templates.find((x) => x.id === id), guess = t ? guessParams(t.body, t.param_count) : [];
+    setF((x) => ({ ...x, [key]: id || null, [pk]: guess }));
   };
   const [save, saving] = usePending(async () => { setErr(null); try { await post({ action: 'save', projectId, ...f }); toast.success('Saved.'); router.refresh(); } catch (e) { setErr((e as Error).message); } });
   const [make, making] = usePending(async () => { setErr(null); try { const r = await post<{ secret: string }>({ action: 'create_secret', projectId }); setSecret(r.secret); router.refresh(); } catch (e) { setErr((e as Error).message); } });
@@ -69,7 +70,8 @@ export function SpinClient({ projectId, settings, templates, wins, stats, needsM
       <div className="space-y-2">
         <label className="block text-sm"><span className="mb-1 block text-charcoal/70">{title}</span>
           <select aria-label={title} className={SELECT} value={f[key] ?? ''} onChange={(e) => pick(key, pk, e.target.value)}><option value="">{optional ? 'Use the reminder template above' : 'Choose an approved template'}</option>{templates.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.language}, {x.category.toLowerCase()})</option>)}</select></label>
-        {t && <p className="rounded-md bg-champagne/30 p-2 text-xs text-charcoal/80">{t.body}</p>}
+        {t && <div className="rounded-md bg-champagne/30 p-2 text-xs text-charcoal/80"><div className="mb-1 text-[11px] text-charcoal/60">How the customer will see it (sample values)</div><p className="whitespace-pre-wrap">{previewBody(t.body, f[pk], { customer_name: 'Ayesha', prize: 'BUY 2 GET 1 FREE', coupon_code: 'DAHAB-AB12CD', expires: fmtDate(new Date(Date.now() + 24 * 3_600_000).toISOString(), 'Asia/Karachi'), shop_url: 'https://dahab.pk', store_name: 'DAHAB' })}</p></div>}
+        {t && t.param_count > 0 && JSON.stringify(guessParams(t.body, t.param_count)) !== JSON.stringify(f[pk]) && <p className="text-xs text-charcoal/70">Check the preview above. <button type="button" className="underline" onClick={() => set(pk, guessParams(t.body, t.param_count))}>Use the suggested values</button> if a variable shows the wrong thing (for example a code where the end time should be).</p>}
         {t && t.param_count > 0 && <div className="grid gap-2 sm:grid-cols-2">{Array.from({ length: t.param_count }, (_, i) => <label key={i} className="block text-xs"><span className="mb-1 block text-charcoal/70">Fills {`{{${i + 1}}}`}</span><Input list="spin-vars" maxLength={200} value={f[pk][i] ?? ''} onChange={(e) => { const p = [...f[pk]]; p[i] = e.target.value; set(pk, p); }} /></label>)}</div>}
       </div>);
   };
@@ -92,7 +94,7 @@ export function SpinClient({ projectId, settings, templates, wins, stats, needsM
             <tbody>{wins.map((w) => (
               <tr key={w.id} className="border-b border-champagne/60 align-top last:border-0">
                 <td className="p-3 text-charcoal/70">{when(w.won_at)}</td><td className="p-3">{w.phone}</td>
-                <td className="p-3 font-medium">{w.prize_name}<div className="text-xs font-normal text-charcoal/60">{KIND[w.kind] ?? w.kind}{w.coupon_code ? ` · ${w.coupon_code}` : ''}{w.expires_at ? ` · until ${new Date(w.expires_at).toLocaleDateString()}` : ''}</div></td>
+                <td className="p-3 font-medium">{w.prize_name}<div className="text-xs font-normal text-charcoal/60">{KIND[w.kind] ?? w.kind}{w.coupon_code ? ` · ${w.coupon_code}` : ''}{w.expires_at ? ` · ends ${new Date(w.expires_at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}</div></td>
                 <td className="p-3"><span className={`rounded-full px-2 py-0.5 text-xs ${STATUS[w.status]?.cls ?? ''}`}>{STATUS[w.status]?.label ?? w.status}</span>{w.detail && <div className="mt-1 text-xs text-charcoal/70">{w.detail}</div>}</td>
                 <td className="p-3 text-xs text-charcoal/70">{w.status === 'waiting' ? `Due ${when(w.remind_at)}` : w.reminded_at ? `Sent ${when(w.reminded_at)}` : '–'}</td>
                 <td className="p-3"><div className="flex flex-wrap justify-end gap-1">{w.status === 'waiting' && <><Button variant="outline" loading={acting} onClick={() => act('send_now', w.id)}>Remind now</Button><Button variant="outline" loading={acting} onClick={() => act('skip', w.id)}>Skip</Button><Button variant="outline" onClick={() => openReset(w)}>Edit code</Button></>}{w.status !== 'waiting' && w.status !== 'converted' && w.status !== 'recovered' && <Button variant="outline" onClick={() => openReset(w)}><RotateCcw size={14} className="mr-1" />Reset</Button>}</div></td></tr>))}</tbody></table>)}
@@ -124,7 +126,7 @@ export function SpinClient({ projectId, settings, templates, wins, stats, needsM
             </div>)}
         </Card>
       </Collapsible>
-      <Collapsible title="Settings" summary={settings.enabled && settings.secret_set && settings.template_id ? `Reminders are on. Sent ${settings.delay_minutes} minutes after a win.` : 'Not set up yet. Open this to connect the plugin and choose your reminder.'} defaultOpen={!(settings.enabled && settings.secret_set && settings.template_id)}>
+      <Collapsible title="Settings" summary={settings.enabled && settings.secret_set && settings.template_id ? `Reminders are on. Sent ${settings.delay_minutes % 60 === 0 ? `${settings.delay_minutes / 60} hour${settings.delay_minutes === 60 ? '' : 's'}` : `${settings.delay_minutes} minutes`} after a win.` : 'Not set up yet. Open this to connect the plugin and choose your reminder.'} defaultOpen={!(settings.enabled && settings.secret_set && settings.template_id)}>
       <Card className="space-y-3 p-4">
         <h2 className="font-medium">1. Connect your wheel plugin</h2>
         <ol className="list-decimal space-y-1 pl-5 text-sm text-charcoal/80"><li>Install the updated Dahab Spin &amp; Win plugin (version 1.4.0 or newer) on your WordPress site.</li><li>Create the secret below and copy it. It is shown only once.</li><li>In WordPress open DAHAB, Settings, Andaza. Paste the address and the secret, tick the box, save, then press &ldquo;Send a test message&rdquo;.</li></ol>

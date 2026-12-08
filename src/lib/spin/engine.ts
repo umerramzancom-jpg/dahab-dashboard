@@ -5,6 +5,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { normalizePhone } from '../crm/identity.ts';
 import { decryptJson, encryptJson, type KeyRing } from '../integrations/crypto.ts';
+import { fmtDate } from './preview.ts';
 import { ServiceError } from '../integrations/service-errors.ts';
 import { processQueue as waProcess, type WaDeps } from '../whatsapp/service.ts';
 
@@ -54,11 +55,16 @@ export async function handleSpinWebhook(d: SpinDeps, projectId: string, raw: str
   if (!ok) return { status: 429, body: { ok: false } };
   let json: unknown; try { json = JSON.parse(raw); } catch { return { status: 400, body: { ok: false } }; }
   if ((json as { event?: unknown } | null)?.event === 'ping') return { status: 200, body: { ok: true, ping: true, enabled: row.enabled } };
+  // The plugin calls back exactly when a reminder is due, so it goes out on time without depending on a scheduler here. Only this project's own due reminders run.
+  if ((json as { event?: unknown } | null)?.event === 'tick') { const r = await runSpinCron(d, Date.now() + 25_000, projectId); return { status: 200, body: { ok: true, tick: true, ...r } }; }
   const w = parseWin(json); if (!w) return { status: 422, body: { ok: false, error: 'invalid_win' } };
   const { data, error } = await d.admin.rpc('spin_record', { p_project: projectId, p_external: w.spin_id, p_phone: w.phone, p_prize_name: w.prize_name, p_kind: w.kind, p_prize_value: w.prize_value, p_coupon: w.coupon_code, p_expires: w.expires_at, p_shop_url: w.shop_url, p_won_at: w.won_at });
   if (error) { console.error('[spin] record failed:', error.message); return { status: 500, body: { ok: false } }; }          // the plugin retries on 5xx
-  const r = data as { recorded: boolean; reason?: string; status?: string };
-  return { status: 200, body: { ok: true, recorded: r.recorded, ...(r.reason ? { reason: r.reason } : {}) } };
+  const r = data as { recorded: boolean; id?: string; reason?: string; status?: string };
+  // Tell the plugin when the reminder is due so it can call back at that moment.
+  let remindAt: string | null = null;
+  if (r.recorded && r.id && r.status === 'waiting') { const { data: wr } = await d.admin.from('spin_wins').select('remind_at').eq('id', r.id).maybeSingle(); remindAt = (wr as { remind_at?: string } | null)?.remind_at ?? null; }
+  return { status: 200, body: { ok: true, recorded: r.recorded, ...(r.reason ? { reason: r.reason } : {}), ...(remindAt ? { remind_at: remindAt } : {}) } };
 }
 
 /** A store order arrived: the person's open wins stop waiting (or count as recovered). Never throws. */
@@ -66,13 +72,15 @@ export async function spinOrderPlaced(admin: SupabaseClient, projectId: string, 
   try { await admin.rpc('spin_order_placed', { p_project: projectId, p_order_external_id: orderExternalId }); } catch (e) { console.error('[spin] order link failed:', (e as Error).message); }
 }
 
-const fmtDate = (iso: string | null, tz: string) => { if (!iso) return ''; try { return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: tz }).format(new Date(iso)); } catch { return ''; } };
+export { fmtDate } from './preview.ts';
 const SKIP_TEXT: Record<string, string> = { no_consent: 'No permission to send promotions to this number.', consent_withdrawn: 'This person opted out of WhatsApp messages.', unknown_customer: 'The customer could not be found.', no_phone: 'No phone number.' };
 
 /** Sends the reminders that are due. Safe to run often and from several places: each win moves out of "waiting" exactly once, and the message key makes a repeat a no-op. */
-export async function runSpinCron(d: SpinDeps, deadline: number): Promise<{ sent: number; closed: number; failed: number }> {
+export async function runSpinCron(d: SpinDeps, deadline: number, projectId?: string): Promise<{ sent: number; closed: number; failed: number }> {
   const out = { sent: 0, closed: 0, failed: 0 };
-  const { data: due } = await d.admin.from('spin_wins').select('id,project_id').eq('status', 'waiting').lte('remind_at', nowOf(d).toISOString()).order('remind_at').limit(40);
+  let q = d.admin.from('spin_wins').select('id,project_id').eq('status', 'waiting').lte('remind_at', nowOf(d).toISOString());
+  if (projectId) q = q.eq('project_id', projectId);
+  const { data: due } = await q.order('remind_at').limit(40);
   const touched = new Set<string>();
   for (const w of (due ?? []) as { id: string; project_id: string }[]) {
     if (Date.now() > deadline) break;
