@@ -41,9 +41,9 @@ const sign = (raw: string, t = ts, s = secret) => `sha256=${createHmac('sha256',
 type Row = Record<string, unknown>;
 function fake(tables: Record<string, Row[]>, rpcs: Record<string, (a: Record<string, unknown>) => unknown> = {}) {
   const log: { name: string; args: Record<string, unknown> }[] = [], upserts: { table: string; row: Row }[] = [];
-  const from = (t: string) => { const f: [string, unknown][] = []; let lte: [string, string] | null = null; const q: Record<string, unknown> = {};
-    const rows = () => (tables[t] ?? []).filter((r) => f.every(([k, v]) => r[k] === v) && (!lte || String(r[lte[0]]) <= lte[1]));
-    Object.assign(q, { select: () => q, eq: (k: string, v: unknown) => { f.push([k, v]); return q; }, lte: (k: string, v: string) => { lte = [k, v]; return q; }, order: () => q, limit: () => q,
+  const from = (t: string) => { const f: [string, unknown][] = []; let lte: [string, string] | null = null; const ex: ((r: Record<string, unknown>) => boolean)[] = []; const q: Record<string, unknown> = {};
+    const rows = () => (tables[t] ?? []).filter((r) => f.every(([k, v]) => r[k] === v) && ex.every((p) => p(r)) && (!lte || String(r[lte[0]]) <= lte[1]));
+    Object.assign(q, { select: () => q, eq: (k: string, v: unknown) => { f.push([k, v]); return q; }, lte: (k: string, v: string) => { lte = [k, v]; return q; }, neq: (k: string, v: unknown) => { ex.push((r) => r[k] !== v); return q; }, in: (k: string, vs: unknown[]) => { ex.push((r) => vs.includes(r[k])); return q; }, gte: (k: string, v: string) => { ex.push((r) => String(r[k] ?? '') >= v); return q; }, order: () => q, limit: () => q,
       maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }), then: (res: (v: unknown) => unknown) => res({ data: rows(), error: null }),
       update: (v: Row) => ({ eq: () => ({ eq: async () => { Object.assign(rows()[0] ?? {}, v); return { error: null }; } }), }),
       upsert: async (v: Row) => { upserts.push({ table: t, row: v }); const a = (tables[t] ??= []); const i = a.findIndex((r) => r.project_id === v.project_id); if (i >= 0) a[i] = { ...a[i], ...v }; else a.push(v); return { error: null }; } });
@@ -97,6 +97,13 @@ const base = (extra: Record<string, unknown> = {}) => fake({ spin_settings: [{ p
 {
   const prepared = (extra: Record<string, unknown> = {}) => ({ action: 'send', project_id: P, customer_id: CU, template_id: T, params: ['{{customer_name}}', '{{prize}}', '{{coupon_code}}', '{{expires}}'], customer_name: 'Ayesha', prize_name: '10% OFF', kind: 'discount', coupon_code: 'DAHAB-ABC', expires_at: '2026-12-10T10:00:00Z', shop_url: 'https://shop.test/', ...extra });
   const mk = (prep: unknown, queue: unknown) => fake({ spin_wins: [{ id: W, project_id: P, status: 'waiting', remind_at: '2026-12-04T09:00:00.000Z' }], projects: [{ id: P, name: 'Dahab', timezone: 'Asia/Karachi' }] }, { spin_prepare: () => prep, wa_queue_automation: () => queue, spin_mark: () => true, rate_limit_hit: () => true });
+  { // the same number won twice: only one reminder in 24 hours
+    const g = mk(prepared(), { queued: true, skip_reason: null, duplicate: false });
+    g.tables.spin_wins = [{ id: W, project_id: P, phone: '+923001234567', status: 'waiting', remind_at: '2026-12-04T09:00:00.000Z' }, { id: 'earlier', project_id: P, phone: '+923001234567', status: 'sent', reminded_at: new Date().toISOString() }];
+    const gr = await runSpinCron(dep(g), Date.now() + 5000);
+    assert.deepEqual(gr, { sent: 0, closed: 1, failed: 0 }); assert.ok(!g.log.some((x) => x.name === 'wa_queue_automation'), 'no second message to the same number');
+    assert.match(String(g.log.filter((x) => x.name === 'spin_mark').pop()!.args.p_detail), /already reminded/);
+  }
   const f = mk(prepared(), { queued: true, skip_reason: null, duplicate: false });
   const r = await runSpinCron(dep(f), Date.now() + 5000);
   assert.deepEqual(r, { sent: 1, closed: 0, failed: 0 });

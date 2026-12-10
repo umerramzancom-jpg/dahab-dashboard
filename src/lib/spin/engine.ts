@@ -97,6 +97,13 @@ async function remindOne(d: SpinDeps, id: string): Promise<'sent' | 'closed' | '
   if (p.action === 'converted' || p.action === 'expired') return 'closed';
   if (p.action === 'failed') return 'failed';
   if (p.action !== 'send') return 'none';
+  // One reminder per person: if this number was already reminded for another win in the last 24 hours, do not send a second message.
+  const { data: me } = await d.admin.from('spin_wins').select('phone').eq('id', id).maybeSingle();
+  if (me) {
+    const since = new Date(Date.now() - 24 * 3600_000).toISOString();
+    const { data: dup } = await d.admin.from('spin_wins').select('id').eq('project_id', p.project_id).eq('phone', (me as { phone: string }).phone).neq('id', id).in('status', ['sent', 'recovered']).gte('reminded_at', since).limit(1);
+    if (dup && dup.length) { await d.admin.rpc('spin_mark', { p_id: id, p_status: 'skipped', p_detail: 'This number was already reminded about another win in the last 24 hours.' }); return 'closed'; }
+  }
   const { data: proj } = await d.admin.from('projects').select('name,timezone').eq('id', p.project_id).maybeSingle();
   const pr = (proj as { name: string; timezone: string } | null) ?? { name: '', timezone: 'Asia/Karachi' };
   const vars = { customer_name: p.customer_name?.trim() || 'there', prize: p.prize_name, coupon_code: p.coupon_code ?? '', expires: fmtDate(p.expires_at, pr.timezone), shop_url: p.shop_url ?? '', store_name: pr.name };

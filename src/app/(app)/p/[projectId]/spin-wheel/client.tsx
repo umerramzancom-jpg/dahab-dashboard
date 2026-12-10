@@ -35,6 +35,10 @@ interface Reset { win: SpinWin; code: string; changeExpiry: boolean; expires: st
 export function SpinClient({ projectId, settings, templates, wins, stats, needsMigration, detail, error, waReady }: { projectId: string; settings: SpinSettings; templates: SpinTemplate[]; wins: SpinWin[]; stats: Record<string, number>; needsMigration: boolean; detail: string | null; error: string | null; waReady: boolean }) {
   const router = useRouter(), toast = useToast(), { href } = useProject();
   const [err, setErr] = useState<string | null>(null);
+  const [everyWin, setEveryWin] = useState(false);
+  const winCount = new Map<string, number>(); for (const x of wins) winCount.set(x.phone, (winCount.get(x.phone) ?? 0) + 1);
+  const seenPhones = new Set<string>(), shownWins = everyWin ? wins : wins.filter((x) => (seenPhones.has(x.phone) ? false : (seenPhones.add(x.phone), true)));      // newest first, so each person appears once with their latest win
+  const repeats = wins.length - winCount.size;
   const [secret, setSecret] = useState<string | null>(null);
   const [f, setF] = useState<SpinSettings>({ ...settings });
   const set = <K extends keyof SpinSettings>(k: K, v: SpinSettings[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -88,12 +92,13 @@ export function SpinClient({ projectId, settings, templates, wins, stats, needsM
 
       <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">{(['waiting', 'sent', 'recovered', 'converted', 'skipped', 'expired'] as const).map((k) => <div key={k} className="rounded-lg border border-champagne p-3 text-sm"><div className="text-xs text-charcoal/70">{STATUS[k].label}</div><div className="text-2xl font-medium">{stats[k] ?? 0}</div></div>)}</div>
 
+      {repeats > 0 && <div className="mb-2 flex items-center justify-between text-xs text-charcoal/70"><span>{everyWin ? `Showing every win (${wins.length}).` : `Each person is shown once, with their latest win (${winCount.size} people, ${wins.length} wins).`}</span><button type="button" className="underline" onClick={() => setEveryWin(!everyWin)}>{everyWin ? 'Show each person once' : 'Show every win'}</button></div>}
       <Card className="overflow-x-auto p-0">
         {wins.length === 0 ? <EmptyState icon={<Disc3 size={22} />} title="No wheel wins yet">Once the plugin is connected, every prize a visitor wins appears here with what happened next.</EmptyState> : (
           <table className="w-full min-w-[820px] text-sm"><thead className="border-b border-champagne text-left text-xs text-brown"><tr><th className="p-3">Won</th><th className="p-3">Phone</th><th className="p-3">Prize</th><th className="p-3">Status</th><th className="p-3">Reminder</th><th className="p-3" /></tr></thead>
-            <tbody>{wins.map((w) => (
+            <tbody>{shownWins.map((w) => (
               <tr key={w.id} className="border-b border-champagne/60 align-top last:border-0">
-                <td className="p-3 text-charcoal/70">{when(w.won_at)}</td><td className="p-3">{w.phone}</td>
+                <td className="p-3 text-charcoal/70">{when(w.won_at)}</td><td className="p-3">{w.phone}{!everyWin && (winCount.get(w.phone) ?? 1) > 1 && <div className="text-xs text-charcoal/60">{winCount.get(w.phone)} wins</div>}</td>
                 <td className="p-3 font-medium">{w.prize_name}<div className="text-xs font-normal text-charcoal/60">{KIND[w.kind] ?? w.kind}{w.coupon_code ? ` · ${w.coupon_code}` : ''}{w.expires_at ? ` · ends ${new Date(w.expires_at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}</div></td>
                 <td className="p-3">{w.delivery?.status === 'failed' ? <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-800">Not delivered</span> : <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS[w.status]?.cls ?? ''}`}>{STATUS[w.status]?.label ?? w.status}</span>}{w.delivery?.status === 'failed' && w.delivery.error && <div className="mt-1 text-xs text-red-800">{w.delivery.error}</div>}{(w.delivery?.status === 'delivered' || w.delivery?.status === 'read') && <div className="mt-1 text-xs text-charcoal/70">{w.delivery.status === 'read' ? 'Read by the customer' : 'Delivered to the phone'}</div>}{w.delivery?.status === 'failed' ? null : w.detail && <div className="mt-1 text-xs text-charcoal/70">{w.detail}</div>}</td>
                 <td className="p-3 text-xs text-charcoal/70">{w.status === 'waiting' ? `Due ${when(w.remind_at)}` : w.reminded_at ? `Sent ${when(w.reminded_at)}` : '–'}</td>
